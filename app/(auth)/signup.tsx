@@ -70,7 +70,7 @@ function RegistrationForm() {
         {!resending ? <>
           <FloatingInput label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" autoCorrect={false} editable={!busy} />
           <FloatingInput label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" autoCorrect={false} editable={!busy} returnKeyType="go" onSubmitEditing={submitWhenReady} />
-          <Text style={authActionStyles.helper}>Use at least 12 characters. You do not need to give your date of birth or a real name to create an account.</Text>
+          <Text style={authActionStyles.helper}>Use at least 12 characters and no more than 72 UTF-8 bytes. You do not need to give your date of birth or a real name to create an account.</Text>
           <Text style={authActionStyles.helper}>Your answers are private to your account. AI feedback can be wrong. Use made-up examples and leave out real patient details or anything sensitive. Read the Terms and Privacy Notice below before continuing.</Text>
         </> : null}
       </> : null}

@@ -1,4 +1,4 @@
-import { EMAIL_ACTION_CALLBACK_PATH, MIN_PASSWORD_CODE_POINTS } from './emailActions';
+import { EMAIL_ACTION_CALLBACK_PATH, MAX_PASSWORD_UTF8_BYTES, MIN_PASSWORD_CODE_POINTS, passwordUtf8ByteLength } from './emailActions';
 import { captchaOptions, isCaptchaRejection } from './captcha';
 
 export const SIGNUP_CONFIRMATION_MESSAGE = 'If this address can be registered, a confirmation email will arrive shortly. Check your inbox and spam folder. If you already have an account, sign in or reset your password.';
@@ -7,7 +7,7 @@ export const SIGNUP_EMAIL_COOLDOWN_MS = 60_000;
 const messages = Object.freeze({
   invalid_email: 'Enter a valid email address.',
   password_too_short: 'Use at least 12 characters.',
-  password_too_long: 'Use a password with no more than 128 characters.',
+  password_too_long: 'Use a password with no more than 72 UTF-8 bytes.',
   password_mismatch: 'The passwords do not match.',
   password_rejected: 'This password was not accepted. Choose another unique password with at least 12 characters.',
   cooldown: 'Please wait a minute before requesting another account email.',
@@ -52,7 +52,7 @@ function publicError(error: unknown): void {
   const code = typeof error === 'object' ? (error as { code?: unknown }).code : null;
   // The response must not disclose whether an address already has an account.
   if (code === 'user_already_exists' || code === 'email_exists' || code === 'user_not_found') return;
-  if (code === 'weak_password') throw new SignupError('password_rejected');
+  if (code === 'weak_password' || code === 'validation_failed') throw new SignupError('password_rejected');
   if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') throw new SignupError('cooldown');
   throw new SignupError('unavailable');
 }
@@ -80,7 +80,7 @@ export function createPublicSignupService({ auth, callbackOrigin, now = Date.now
     async register({ email, password, confirmPassword, captchaToken }: Readonly<{ email: string; password: string; confirmPassword: string; captchaToken?: string }>): Promise<void> {
       const address = normalizeEmail(email);
       if (typeof password !== 'string' || Array.from(password).length < MIN_PASSWORD_CODE_POINTS) throw new SignupError('password_too_short');
-      if (Array.from(password).length > 128) throw new SignupError('password_too_long');
+      if (passwordUtf8ByteLength(password) > MAX_PASSWORD_UTF8_BYTES) throw new SignupError('password_too_long');
       if (password !== confirmPassword) throw new SignupError('password_mismatch');
       const emailRedirectTo = confirmationRedirect(callbackOrigin);
       const security = captchaOptions(captchaToken);

@@ -42,7 +42,7 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <AuthActionShell eyebrow="BETA / PASSWORD RESET" title={sent ? 'Check your email' : 'Reset your password'} intro={sent ? 'You can close this page after checking your inbox.' : 'Enter the email address used for your invitation. We will send instructions if the account is eligible for a reset.'}>
+    <AuthActionShell eyebrow="ACCOUNT / PASSWORD RESET" title={sent ? 'Check your email' : 'Reset your password'} intro={sent ? 'You can close this page after checking your inbox.' : 'Enter the email address for your account. We will send instructions if the account is eligible for a reset.'}>
       {sent ? <>
         <InlineNotice title="Reset request received" message={PASSWORD_RESET_SENT_MESSAGE} tone="success" />
         <View style={authActionStyles.actions}><Button label="Back to sign in" onPress={() => router.replace('/(auth)/login')} /><Button label="Try another email" variant="secondary" onPress={() => { captcha.controller.refresh(); setSent(false); setEmail(''); }} /></View>

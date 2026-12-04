@@ -9,12 +9,19 @@ export const EMAIL_ACTION_CALLBACK_PATH = '/auth/callback';
 export const EMAIL_ACTION_STORAGE_KEY = 'interview-station:email-action:v1';
 export const PASSWORD_RESET_SENT_MESSAGE = 'If an account exists for this email, you will receive a password reset link. Check your inbox and spam folder.';
 export const MIN_PASSWORD_CODE_POINTS = 12;
+// Supabase Auth checks the UTF-8 byte length before bcrypt hashes a password.
+export const MAX_PASSWORD_UTF8_BYTES = 72;
+
+export function passwordUtf8ByteLength(password: string): number {
+  return new TextEncoder().encode(password).byteLength;
+}
 
 const messages = Object.freeze({
   invalid_link: 'This account link is not valid. Request a new link or contact the founding team.',
   expired_link: 'This account link has expired or has already been used. Request a new link.',
   session_required: 'Your account link session has expired. Open a new invitation or password reset link.',
   password_too_short: 'Choose a password with at least 12 characters.',
+  password_too_long: 'Choose a password with no more than 72 UTF-8 bytes.',
   password_mismatch: 'The passwords do not match.',
   password_rejected: 'This password was not accepted. Choose a different password and try again.',
   invalid_email: 'Enter a valid email address.',
@@ -258,6 +265,7 @@ export function createEmailActionService({ auth, storage, callbackOrigin, update
     },
     async updatePassword({ password, confirmPassword }: Readonly<{ password: string; confirmPassword: string }>): Promise<void> {
       if (typeof password !== 'string' || Array.from(password).length < MIN_PASSWORD_CODE_POINTS) return fail('password_too_short');
+      if (passwordUtf8ByteLength(password) > MAX_PASSWORD_UTF8_BYTES) return fail('password_too_long');
       if (password !== confirmPassword) return fail('password_mismatch');
       const pending = await getPendingAction();
       if (!pending) return fail('session_required');

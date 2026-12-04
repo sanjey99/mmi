@@ -38,7 +38,8 @@ describe('public registration and confirmation requests', () => {
     ['invalid', password, password, 'invalid_email'],
     ['student@example.test', 'short', 'short', 'password_too_short'],
     ['student@example.test', '😀'.repeat(11), '😀'.repeat(11), 'password_too_short'],
-    ['student@example.test', 'x'.repeat(129), 'x'.repeat(129), 'password_too_long'],
+    ['student@example.test', 'x'.repeat(73), 'x'.repeat(73), 'password_too_long'],
+    ['student@example.test', '😀'.repeat(19), '😀'.repeat(19), 'password_too_long'],
     ['student@example.test', password, `${password}!`, 'password_mismatch'],
   ])('validates registration before sending mail (%s)', async (email, chosen, confirmation, code) => {
     const { client, service } = signupSetup();
@@ -50,6 +51,15 @@ describe('public registration and confirmation requests', () => {
   it('counts Unicode password characters without blocking a valid twelve-character password', async () => {
     const { client, service } = signupSetup();
     const chosen = '😀'.repeat(12);
+    await service.register({ email: 'student@example.test', password: chosen, confirmPassword: chosen });
+    expect(client.signUp).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['ASCII', 'x'.repeat(72)],
+    ['Unicode UTF-8', '😀'.repeat(18)],
+  ])('accepts the hosted password byte limit for %s', async (_kind, chosen) => {
+    const { client, service } = signupSetup();
     await service.register({ email: 'student@example.test', password: chosen, confirmPassword: chosen });
     expect(client.signUp).toHaveBeenCalledOnce();
   });
@@ -73,7 +83,7 @@ describe('public registration and confirmation requests', () => {
 
   it.each([
     ['signup_disabled', 'unavailable'], ['email_address_not_authorized', 'unavailable'], ['unexpected_failure', 'unavailable'],
-    ['weak_password', 'password_rejected'], ['over_email_send_rate_limit', 'cooldown'], ['over_request_rate_limit', 'cooldown'],
+    ['weak_password', 'password_rejected'], ['validation_failed', 'password_rejected'], ['over_email_send_rate_limit', 'cooldown'], ['over_request_rate_limit', 'cooldown'],
   ])('shows a safe actionable failure for %s', async (providerCode, code) => {
     const { service } = signupSetup({ signUp: vi.fn(async () => ({ data: { session: null }, error: { code: providerCode, message: 'PRIVATE_PROVIDER_DETAIL' } })) });
     const error = await service.register({ email: 'student@example.test', password, confirmPassword: password }).catch((reason: unknown) => reason) as SignupError;
@@ -411,12 +421,24 @@ describe('pending email actions and password setup', () => {
   it.each([
     ['short', 'short', 'password_too_short'],
     ['😀'.repeat(11), '😀'.repeat(11), 'password_too_short'],
+    ['x'.repeat(73), 'x'.repeat(73), 'password_too_long'],
+    ['😀'.repeat(19), '😀'.repeat(19), 'password_too_long'],
     [password, `${password}!`, 'password_mismatch'],
   ])('requires twelve characters and matching confirmation before changing a password', async (chosen, confirmation, code) => {
     const { client, service } = setup();
     await expect(service.updatePassword({ password: chosen, confirmPassword: confirmation })).rejects.toMatchObject({ code });
     expect(client.getUser).not.toHaveBeenCalled();
     expect(client.updateUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ASCII', 'x'.repeat(72)],
+    ['Unicode UTF-8', '😀'.repeat(18)],
+  ])('updates a password at the hosted byte limit for %s', async (_kind, chosen) => {
+    const { client, service, replaceUrl } = setup();
+    await service.handleCallback(inviteUrl, replaceUrl);
+    await service.updatePassword({ password: chosen, confirmPassword: chosen });
+    expect(client.updateUser).toHaveBeenCalledExactlyOnceWith({ session, expectedUserId: userId, password: chosen });
   });
 
   it('updates the verified user and clears the marker, notifying subscribed gates', async () => {

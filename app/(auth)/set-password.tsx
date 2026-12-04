@@ -5,7 +5,7 @@ import { AuthActionShell, authActionStyles } from '../../src/components/auth/Aut
 import { FloatingInput } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
 import { InlineNotice } from '../../src/components/feedback/InlineNotice';
-import { EmailActionError, MIN_PASSWORD_CODE_POINTS, type EmailActionMode } from '../../src/features/auth/emailActions';
+import { EmailActionError, MAX_PASSWORD_UTF8_BYTES, MIN_PASSWORD_CODE_POINTS, passwordUtf8ByteLength, type EmailActionMode } from '../../src/features/auth/emailActions';
 import { emailActionService } from '../../src/features/auth/emailActionService';
 import { useAuthStore } from '../../src/stores/authStore';
 import { colors } from '../../src/theme';
@@ -51,6 +51,10 @@ export default function SetPasswordScreen() {
     if (saving || leaving || mode === null) return;
     const nextErrors: typeof errors = {};
     if (Array.from(password).length < MIN_PASSWORD_CODE_POINTS) nextErrors.password = 'Use at least 12 characters.';
+    else if (passwordUtf8ByteLength(password) > MAX_PASSWORD_UTF8_BYTES) {
+      nextErrors.password =
+        'Use a password with no more than 72 UTF-8 bytes.';
+    }
     if (confirmPassword !== password) nextErrors.confirmPassword = 'The passwords do not match.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -88,7 +92,7 @@ export default function SetPasswordScreen() {
   };
 
   return (
-    <AuthActionShell eyebrow="BETA / ACCOUNT ACCESS" title={mode === 'invite' ? 'Set your password' : 'Choose a new password'} intro="Use a unique password with at least 12 characters to protect your Interview Station account.">
+    <AuthActionShell eyebrow="BETA / ACCOUNT ACCESS" title={mode === 'invite' ? 'Set your password' : 'Choose a new password'} intro="Use a unique password with at least 12 characters and no more than 72 UTF-8 bytes to protect your Interview Station account.">
       {checking ? <View style={authActionStyles.loading} accessibilityLiveRegion="polite"><ActivityIndicator color={colors.teal[600]} accessibilityLabel="Checking password access" /><Text style={authActionStyles.status}>Checking your verified link…</Text></View> : mode === null ? <>
         <InlineNotice title={verificationUnavailable ? 'Password check unavailable' : 'Password link required'} message={errorMessage ?? 'Open a valid invitation or password reset email to choose your password. The link may have expired or already been used.'} tone="error" />
         <View style={authActionStyles.actions}>

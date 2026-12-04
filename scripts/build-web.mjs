@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compilePublicConfig, verifyBundle } from './web-release-config.mjs';
+import { writeRouteShells } from './web-route-shells.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -27,6 +28,7 @@ try {
   const entry = html.match(/<script\b[^>]*\bsrc="\/(?:(_expo\/static\/js\/web\/[\w.-]+\.js))"/);
   if (!entry) throw new Error('Could not verify the exported web entry point.');
   verifyBundle(await readFile(join(output, entry[1]), 'utf8'), config);
+  await writeRouteShells(join(root, 'app'), output, html);
   try { await rename(target, previous); saved = true; }
   catch (err) { if (err.code !== 'ENOENT') throw err; }
   await rename(output, target);
