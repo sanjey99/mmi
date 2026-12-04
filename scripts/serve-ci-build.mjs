@@ -10,7 +10,7 @@ if (process.env.EXPO_PUBLIC_SUPABASE_URL !== 'https://e2e.supabase.co'
   throw new Error('The CI preview requires synthetic Supabase configuration.');
 }
 
-const directory = await realpath(fileURLToPath(new URL('../dist/', import.meta.url)));
+const directory = await realpath(fileURLToPath(new URL('../dist-test/', import.meta.url)));
 await stat(resolve(directory, 'index.html'));
 const origin = 'http://127.0.0.1:4173';
 const contentTypes = {

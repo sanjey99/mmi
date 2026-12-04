@@ -34,7 +34,6 @@ The standard checks do not require production credentials:
 ```bash
 npm test
 npm run typecheck
-npm run build
 ```
 
 `npm test` runs the Node and Vitest suites. `npm run typecheck` checks both the application and selected Edge Function handlers. Optional coverage thresholds are available through `npm run test:coverage`.
@@ -48,14 +47,15 @@ export EXPO_NO_DOTENV=1
 export EXPO_PUBLIC_SUPABASE_URL=https://e2e.supabase.co
 export EXPO_PUBLIC_SUPABASE_ANON_KEY=synthetic-publishable-key
 export EXPO_PUBLIC_AI_MODEL_PROFILE=default
+export EXPO_PUBLIC_REGISTRATION_ENABLED=true
 export EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED=false
 export EXPO_PUBLIC_TURNSTILE_SITE_KEY=
-npm run build
+npm run build:test
 npx playwright install chromium
 npm run test:e2e -- --config=playwright.ci.config.ts
 ```
 
-Run those commands in a dedicated terminal session so synthetic values do not carry into connected development or deployment. The CI configuration starts its own local static server and disables traces, screenshots, and video. Never publish a build made with synthetic configuration as a connected application.
+Run those commands in a dedicated terminal session so synthetic values do not carry into connected development or deployment. The CI configuration starts its own local static server from the separate ignored directory `dist-test/` and disables traces, screenshots, and video. Never publish a build made with synthetic configuration as a connected application.
 
 The [CI workflow](../.github/workflows/ci.yml) also tests CAPTCHA enabled and disabled against local provider stubs. Its public synthetic site key is test configuration, not a live anti-bot setup. Automated accessibility checks cover machine-detectable issues; device, microphone, keyboard, and screen-reader checks still need human testing.
 
@@ -82,6 +82,26 @@ These checks create or modify fixtures and account roles. They must never target
 
 ## Production builds
 
-`npm run build` writes the static web export to ignored `dist/`. Public environment values are embedded during export, so changing them requires a new build. Review configuration before deploying; frontend build success alone does not verify backend schema, provider credentials, email delivery, retention scheduling, or human release checks.
+`npm run build` writes the static web export to ignored `dist/`. Each build clears the Metro cache and checks the public settings embedded in the JavaScript referenced by the exported HTML before replacing the previous distribution. CI exports use `npm run build:test` and write only to `dist-test/`. Public settings require a fresh export after each change. Review configuration before deploying; frontend build success alone does not verify backend schema, provider credentials, email delivery, retention scheduling, or human release checks.
+
+The main app is hosted by the `interview-station-production` Cloudflare Worker at `https://www.theinterviewstation.com`. The bare domain redirects to `www`. Deploy `dist/` with the production Supabase URL and publishable key, and keep the [static asset SPA fallback](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/) to `index.html` so deep links work. Expo copies `public/_headers` into the export for [Cloudflare's static asset headers](https://developers.cloudflare.com/workers/static-assets/headers/). Verify `/login`, `/privacy`, and `/auth/callback` directly on the canonical host, including `Cache-Control: no-store` on the callback.
+
+Supabase Auth and Edge Function configuration are separate from the web export. Use the canonical origin for the Auth Site URL, the exact `/auth/callback`, `/auth/callback?type=recovery`, and `/auth/callback?type=signup` redirects, and the Edge Functions' `APP_ALLOWED_ORIGINS` list. Production Auth uses the `send-auth-email` hook to deliver through Resend. With the hook active, Supabase does not render the dashboard templates. The tracked templates are fallback files. Local contract tests also render confirmation, invitation and recovery mail from the captured hook with synthetic events and check each callback against the app. Verify the deployed hook's origin mapping and rendered links when changing the domain. Keep account-action credentials in URL fragments and production credentials in hosted secret storage.
 
 Follow the [security policy](../SECURITY.md) for handling sensitive findings. Do not use a forced dependency upgrade to bypass an audit result; review compatibility and rerun the relevant checks.
+
+### Opening public registration
+
+Keep **Allow new users to sign up** off in hosted Supabase Auth during the invitation round. The repository defaults to closed signup in Supabase and in the app. Deploying the frontend alone cannot change the hosted Auth setting. Keep billing disabled until Stripe checkout, cancellation and webhook delivery are verified in staging and the operator has set and tested deletion and retention of trial identifiers. Complete the operator identity, children's privacy review, provider regions, transfer arrangements, and actual log and backup retention before opening registration. Record who approved the published notice and its exact version.
+
+Reconcile the notice and scoring migrations against the release database. Verify the active published notice and processor details match the release, confirm the retention job is healthy, set the provider's current input, cached-input and output prices, and check the budget and global daily claim cap against projected traffic. Run a synthetic five-answer station on an approved staging account and confirm that five usable assessments arrive.
+
+Enable email confirmation and Turnstile verification in Supabase. In staging, check that a signup without a valid challenge is rejected, then use a designated test inbox to confirm an account and recover a password through the active Resend hook. Check the canonical host and callback type on each delivered link. Keep token hashes, full links and message contents out of the release record. Enable hosted signup and build with `EXPO_PUBLIC_REGISTRATION_ENABLED=true`, `EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED=true`, and the matching public site key when those checks pass. Confirm the canonical callback returns `Cache-Control: no-store` and `Content-Security-Policy: frame-ancestors 'none'` after deploying. To close access again, disable hosted signup first and rebuild with registration off. [Supabase signup settings](https://supabase.com/docs/guides/local-development/cli/config#authenable_signup) · [Send Email Hook](https://supabase.com/docs/guides/auth/auth-hooks/send-email-hook)
+
+### Handling account access, export and deletion
+
+1. Accept requests at interviewstation.admin@gmail.com. Confirm ownership by sending a fresh challenge to the **verified address on the Auth account** and checking the reply. Never request the user's password, sign-in links, or access tokens. Resolve ambiguous accounts before accessing records. Use the verified Auth user UUID for every database step.
+2. For an export, use restricted operator access to collect the account profile, onboarding acknowledgement, practice sessions and their responses, scores, justifications and evidence excerpts. Include applicable usage records, tester reports, billing and trial records, and support correspondence. Join child rows through this user's session IDs. Check every parent ID, remove other people's information, credentials and internal secrets, then deliver privately to the verified requester. Delete the temporary export after delivery.
+3. For deletion, confirm the requested scope and any need for an export first. Locate associated support mail, delivery records and free-text tester reports **before** removing the account. Tester reports can survive with a null user ID, so delete the identified reports as part of closure. For a paid account, handle subscription cancellation in Stripe and confirm the outcome before deleting its local customer mapping. Review trial-claim records separately: they can survive the Auth deletion. Record and explain any retention required for invoices or dispute handling. Use Auth user management to remove the verified UUID. Check profile, station, response, acknowledgement and usage rows afterward. Resolve blocking references and recheck instead of reporting success after an error. Check storage ownership if present. [Supabase user management](https://supabase.com/docs/guides/auth/managing-user-data)
+4. Process any matching provider records through the provider's approved support or deletion process. Distinguish live records from logs or backups that expire on a provider schedule. Tell the requester what was completed and what still awaits expiry or provider action. Delete the team's support mail within 30 days of closure as the operational target. Protect any outstanding case separately and record the reason for retaining it.
+5. Before opening access, rehearse the full process with a designated staging account and a second control account. Confirm the export contains only the first user's records, complete deletion, verify the control account still works, and record the date and outcome without copying personal data into CI or Git.

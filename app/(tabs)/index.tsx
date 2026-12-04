@@ -113,9 +113,9 @@ export default function HomeScreen() {
       ) : null}
 
       <Card variant="teal" style={styles.previewCard}>
-        <Text style={styles.previewTitle}>CLOSED PREVIEW</Text>
+        <Text style={styles.previewTitle}>PRACTICE SAFELY</Text>
         <Text style={styles.previewText}>
-          This build is for invited partner testing. Use synthetic answers only and report anything unclear.
+          Use made-up examples in your answers. Leave out patient details and other private information.
         </Text>
         <TouchableOpacity
           onPress={() => router.push('/cofounder-feedback')}

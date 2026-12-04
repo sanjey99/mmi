@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSessionStorageAdapter } from '../src/lib/authStorageCore';
+import { createSessionStorageAdapter, createTabAuthOptions } from '../src/lib/authStorageCore';
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -11,6 +11,19 @@ function memoryStorage() {
 }
 
 describe('createSessionStorageAdapter', () => {
+  it('isolates SDK channels for each document while restoring this tab’s existing session and PKCE keys', () => {
+    const storage = memoryStorage();
+    const prefix = 'sb-e2e-auth-token';
+    storage.setItem(prefix, 'saved session');
+    const first = createTabAuthOptions('https://e2e.supabase.co', storage);
+    const second = createTabAuthOptions('https://e2e.supabase.co', storage);
+    expect(first.storageKey).not.toBe(second.storageKey);
+    expect(first.storage.getItem(first.storageKey)).toBe('saved session');
+    first.storage.setItem(first.storageKey + '-code-verifier', 'verifier');
+    expect(second.storage.getItem(second.storageKey + '-code-verifier')).toBe('verifier');
+    second.storage.removeItem(second.storageKey);
+    expect(storage.getItem(prefix)).toBeNull();
+  });
   it('stores auth values only in the provided browser-session storage', () => {
     const storage = memoryStorage();
     const adapter = createSessionStorageAdapter(() => storage);

@@ -38,6 +38,7 @@ async function isolatedAuth(context: BrowserContext, page: Page, baseURL: string
     if (url.pathname === '/auth/v1/signup') return json({ ...user, email_confirmed_at: null });
     if (url.pathname === '/auth/v1/resend' || url.pathname === '/auth/v1/recover') return json({});
     if (url.pathname === '/rest/v1/profiles') return json({ id: userId, full_name: 'Candidate', avatar_url: null, university_target: 'Oxford', entry_year: 2027, daily_goal: 5, streak_current: 0, streak_longest: 0, streak_last_date: null, onboarding_complete: true, is_admin: false, created_at: timestamp, updated_at: timestamp });
+    if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
     unexpected.push(url.pathname); return route.abort('blockedbyclient');
   });
   return {

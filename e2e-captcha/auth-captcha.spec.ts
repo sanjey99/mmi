@@ -59,6 +59,7 @@ async function installMocks(page: Page, options: Readonly<{ scriptFailsOnce?: bo
     if (url.pathname === '/auth/v1/recover' || url.pathname === '/auth/v1/resend') return json({});
     if (url.pathname === '/auth/v1/user') return json(user);
     if (url.pathname === '/rest/v1/profiles') return json({ id: user.id, full_name: '', avatar_url: null, university_target: 'Oxford', entry_year: 2027, daily_goal: 5, streak_current: 0, streak_longest: 0, streak_last_date: null, onboarding_complete: true, is_admin: false, created_at: now, updated_at: now });
+    if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_activity_summary') return json({ completedToday: 0, completedTotal: 0, streakCurrent: 0, streakLongest: 0, latestCompletedAt: null });
     unexpected.push(url.pathname); return route.abort('blockedbyclient');
   });

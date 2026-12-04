@@ -1,3 +1,9 @@
+[auth]
+enable_signup = false
+
+[auth.email]
+enable_confirmations = true
+
 [functions.score-answer]
 verify_jwt = true
 

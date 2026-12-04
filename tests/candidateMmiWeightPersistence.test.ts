@@ -59,7 +59,7 @@ describe('candidate MMI database weight precision', () => {
         scenarioText: 'A colleague may have breached confidentiality.', promptText: 'How would you respond?',
         transcript, criteria, scoringContractVersion: '2026-09-10.1',
       } }),
-      loadProviderConfig: async () => ({ config: providerConfig }), complete, fail,
+      status: async () => ({ data: { status: 'ready' } }), loadProviderConfig: async () => ({ config: providerConfig }), complete, fail,
     };
     const handler = createCandidateMmiScoringHandler({
       repository, allowedOrigins: origin, createLeaseToken: () => leaseToken, gpt55Profile: null, logProviderFailure,
@@ -99,7 +99,7 @@ describe('candidate MMI database weight precision', () => {
         scenarioText: 'A colleague may have breached confidentiality.', promptText: 'How would you respond?',
         transcript: candidateTranscript, criteria, scoringContractVersion: '2026-09-10.1',
       } }),
-      loadProviderConfig: async () => ({ config: providerConfig }), complete, fail,
+      status: async () => ({ data: { status: 'ready' } }), loadProviderConfig: async () => ({ config: providerConfig }), complete, fail,
     };
     const handler = createCandidateMmiScoringHandler({
       repository, allowedOrigins: origin, createLeaseToken: () => leaseToken, gpt55Profile: null, logProviderFailure,

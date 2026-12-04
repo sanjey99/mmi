@@ -19,6 +19,11 @@ type ActiveResponse = Readonly<{
   callbacks: CandidateMmiSpeechCallbacks;
   recognition: CandidateMmiSpeechRecognitionInstance;
   restartable: boolean;
+  stopping?: Readonly<{
+    resolve: () => void;
+    timer: ReturnType<typeof setTimeout>;
+    promise: Promise<void>;
+  }>;
 }>;
 
 type ActivePreflight = Readonly<{
@@ -78,6 +83,19 @@ export function createBrowserSpeechPort(constructors: SpeechConstructors): Candi
     return activeResponse?.generation === active.generation && activeResponse.responseIdentity === active.responseIdentity;
   }
 
+  function finishResponse(active: ActiveResponse, abort: boolean, cleanUp: boolean): void {
+    if (!isCurrent(active)) return;
+    const current = activeResponse;
+    if (!current) return;
+    generation += 1;
+    activeResponse = null;
+    if (current.stopping) {
+      clearTimeout(current.stopping.timer);
+      current.stopping.resolve();
+    }
+    if (cleanUp) cleanupRecognition(current.recognition, abort);
+  }
+
   function createRecognition(): CandidateMmiSpeechRecognitionInstance | null {
     if (!Recognition) return null;
     const recognition = new Recognition();
@@ -97,7 +115,7 @@ export function createBrowserSpeechPort(constructors: SpeechConstructors): Candi
     activeResponse = current;
     let started = false;
     recognition.onstart = () => {
-      if (!isCurrent(current) || started) return;
+      if (!isCurrent(current) || activeResponse?.stopping || started) return;
       started = true;
       input.onStatus('listening');
     };
@@ -109,12 +127,21 @@ export function createBrowserSpeechPort(constructors: SpeechConstructors): Candi
     };
     recognition.onerror = event => {
       if (!isCurrent(current)) return;
+      if (activeResponse?.stopping) {
+        finishResponse(activeResponse, false, false);
+        return;
+      }
       const mapped = recognitionErrorStatus(event.error);
       activeResponse = Object.freeze({ ...current, restartable: mapped.restartable });
       input.onStatus(mapped.status);
     };
     recognition.onend = () => {
-      if (!isCurrent(current) || activeResponse?.restartable !== true) return;
+      if (!isCurrent(current)) return;
+      if (activeResponse?.stopping) {
+        finishResponse(activeResponse, false, false);
+        return;
+      }
+      if (activeResponse?.restartable !== true) return;
       input.onStatus('restarting');
       launch(input);
     };
@@ -133,19 +160,32 @@ export function createBrowserSpeechPort(constructors: SpeechConstructors): Candi
     getCapability: (): CandidateMmiSpeechCapability => capability,
     start: async (input: SpeechStartInput) => {
       if (activeResponse) {
-        const previousRecognition = activeResponse.recognition;
-        generation += 1;
-        activeResponse = null;
-        cleanupRecognition(previousRecognition, true);
+        finishResponse(activeResponse, true, true);
       }
       launch(input);
     },
     stop: async (input: Readonly<{ responseIdentity: string }>) => {
       if (!activeResponse || activeResponse.responseIdentity !== input.responseIdentity) return;
-      const recognition = activeResponse.recognition;
-      generation += 1;
-      activeResponse = null;
-      cleanupRecognition(recognition, false);
+      finishResponse(activeResponse, false, true);
+    },
+    stopAndFlush: async ({ responseIdentity, timeoutMs = 500 }: Readonly<{ responseIdentity: string; timeoutMs?: number }>) => {
+      if (!activeResponse || activeResponse.responseIdentity !== responseIdentity) return;
+      if (activeResponse.stopping) return activeResponse.stopping.promise;
+      const active = activeResponse;
+      let resolveStop!: () => void;
+      const promise = new Promise<void>(resolve => { resolveStop = resolve; });
+      const timer = setTimeout(() => finishResponse(active, true, true), Math.max(1, timeoutMs));
+      activeResponse = Object.freeze({
+        ...active,
+        restartable: false,
+        stopping: Object.freeze({ resolve: resolveStop, timer, promise }),
+      });
+      try {
+        active.recognition.stop();
+      } catch {
+        finishResponse(activeResponse, true, true);
+      }
+      return promise;
     },
     preflight: async ({ onStatus }: Readonly<{ onStatus: (status: CandidateMmiSpeechStatus) => void }>) => {
       if (!Recognition) {
@@ -175,12 +215,10 @@ export function createBrowserSpeechPort(constructors: SpeechConstructors): Candi
       });
     },
     abort: async () => {
-      const responseRecognition = activeResponse?.recognition;
+      const response = activeResponse;
       const pendingPreflight = preflight;
-      generation += 1;
-      activeResponse = null;
       pendingPreflight?.settle('idle', true);
-      if (responseRecognition) cleanupRecognition(responseRecognition, true);
+      if (response) finishResponse(response, true, true);
     },
   });
 }

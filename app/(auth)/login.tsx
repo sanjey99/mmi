@@ -14,6 +14,8 @@ import { AuthCaptcha, useAuthCaptcha } from '../../src/components/auth/AuthCaptc
 import { AuthCaptchaError, isCaptchaRejection } from '../../src/features/auth/captcha';
 import { colors, text } from '../../src/theme';
 
+import { publicConfig } from '../../src/lib/publicConfig';
+
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -95,8 +97,10 @@ export default function LoginScreen() {
           <AuthCaptcha controller={captcha.controller} action="login" />
           <Button label="Enter circuit" onPress={handleLogin} loading={loading} disabled={!captcha.state.canSubmit} style={styles.btn} />
           <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/forgot-password' as never)} disabled={loading} style={styles.resetLink}><Text style={styles.resetLinkText}>Forgot password?</Text></TouchableOpacity>
+          {publicConfig.registrationEnabled === 'true' ? <>
           <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/signup')} disabled={loading} style={styles.resetLink}><Text style={styles.resetLinkText}>Create an account</Text></TouchableOpacity>
           <Text style={styles.accessNote}>New accounts need email confirmation before sign in.</Text>
+          </> : <Text style={styles.accessNote}>Registration is by invitation.</Text>}
           <LegalFooter />
         </View>
         </ScrollView>

@@ -48,6 +48,7 @@ function repository(overrides: Partial<CandidateMmiScoringRepository> = {}): Can
   return {
     authenticate: vi.fn(async () => ({ userId })), claim: vi.fn(async () => ({ data: claimed })),
     authorizeModelProfile: vi.fn(async () => ({ allowed: true })),
+    status: vi.fn(async () => ({ data: { status: 'ready' } })),
     loadProviderConfig: vi.fn(async () => ({ config: providerConfig })),
     complete: vi.fn(async () => ({ data: { status: 'scored' } })), fail: vi.fn(async () => ({})), ...overrides,
   };
@@ -300,16 +301,52 @@ describe('candidate MMI rubric scoring handler', () => {
     }));
   });
 
-  it('returns no-response without loading configuration or calling a provider', async () => {
+  it.each([
+    { ...providerConfig, inputRatePerMillion: 0 },
+    { ...providerConfig, model: 'claude-3-5-haiku-20241022' },
+    { ...providerConfig, provider: 'openai_compatible', baseUrl: null },
+  ])('validates the effective provider settings before any claim', async config => {
+    const repo = repository({ loadProviderConfig: vi.fn(async () => ({ config })) });
+    const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo }))(scoringRequest());
+    expect(await response.json()).toEqual({ code: 'provider_not_configured' });
+    expect(repo.claim).not.toHaveBeenCalled();
+  });
+
+  it('can return a saved score even if configuration lookup throws', async () => {
+    const repo = repository({ loadProviderConfig: vi.fn(async () => { throw new Error(); }),
+      status: vi.fn(async () => ({ data: { status: 'scored' } })) });
+    const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo }))(scoringRequest());
+    expect(await response.json()).toEqual({ status: 'scored' });
+    expect(repo.claim).not.toHaveBeenCalled();
+  });
+
+  it('returns no-response without calling a provider', async () => {
     const repo = repository({ claim: vi.fn(async () => ({ data: { status: 'no_response' } })) });
     const callProvider = vi.fn();
     const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
     expect(await response.json()).toEqual({ status: 'no_response' });
-    expect(repo.loadProviderConfig).not.toHaveBeenCalled();
+    expect(repo.loadProviderConfig).toHaveBeenCalledOnce();
     expect(callProvider).not.toHaveBeenCalled();
   });
 
-  it('returns a bounded 429 retry window without loading configuration or calling a provider', async () => {
+  it('leaves the allowance untouched when scoring configuration is unavailable', async () => {
+    const repo = repository({
+      loadProviderConfig: vi.fn(async () => ({})),
+    });
+    const callProvider = vi.fn();
+
+    const response = await createCandidateMmiScoringHandler(
+      dependencies({ repository: repo, callProvider }),
+    )(scoringRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ code: 'provider_not_configured' });
+    expect(repo.status).toHaveBeenCalledExactlyOnceWith({ p_user_id: userId, p_session_id: sessionId, p_prompt_order: 2 });
+    expect(repo.claim).not.toHaveBeenCalled();
+    expect(callProvider).not.toHaveBeenCalled();
+  });
+
+  it('returns a bounded 429 retry window without calling a provider', async () => {
     const repo = repository({
       claim: vi.fn(async () => ({
         data: {
@@ -328,7 +365,7 @@ describe('candidate MMI rubric scoring handler', () => {
     expect(response.status).toBe(429);
     expect(response.headers.get('Retry-After')).toBe('3599');
     expect(await response.json()).toEqual({ code: 'rate_limited' });
-    expect(repo.loadProviderConfig).not.toHaveBeenCalled();
+    expect(repo.loadProviderConfig).toHaveBeenCalledOnce();
     expect(callProvider).not.toHaveBeenCalled();
   });
 

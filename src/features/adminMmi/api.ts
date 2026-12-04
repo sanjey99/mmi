@@ -55,6 +55,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const MONEY_PATTERN = /^(?:0|[1-9]\d{0,7})\.\d{8}$/;
 const providers = new Set<AdminMmiProvider>(['anthropic', 'openai', 'openai_compatible']);
+const retiredScoringModels = new Set(['claude-3-5-haiku-20241022']);
 const difficulties = new Set<AdminMmiDifficulty>(['foundation', 'intermediate', 'advanced']);
 const statuses = new Set<AdminMmiContentStatus>(['draft', 'published', 'archived']);
 const purposes = new Set<AdminMmiAssessmentPurpose>(['scoring_review', 'support', 'cost_review', 'quality_audit']);
@@ -375,10 +376,11 @@ function publicHttpsBaseUrl(value: string): boolean {
 function normalizeAiConfig(input: AdminMmiAiConfigInput): AdminMmiAiConfigInput {
   if (!providers.has(input.provider) || typeof input.model !== 'string') return invalidRequest();
   const model = input.model.trim();
-  if (!model || Array.from(model).length > 200) return invalidRequest();
+  if (!model || Array.from(model).length > 200 || retiredScoringModels.has(model)) return invalidRequest();
   for (const rate of [input.inputRatePerMillion, input.cachedInputRatePerMillion, input.outputRatePerMillion]) {
     if (!Number.isFinite(rate) || rate < 0 || rate > 99_999_999.999999) return invalidRequest();
   }
+  if (input.inputRatePerMillion <= 0 || input.outputRatePerMillion <= 0) return invalidRequest();
   const baseUrl = input.baseUrl === null ? null : input.baseUrl.trim();
   if (input.provider === 'openai_compatible') {
     if (!baseUrl || Array.from(baseUrl).length > 2_000 || !publicHttpsBaseUrl(baseUrl)) return invalidRequest();

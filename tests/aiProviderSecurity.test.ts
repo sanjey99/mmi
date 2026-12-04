@@ -167,7 +167,7 @@ describe('callConfiguredProvider', () => {
     );
   });
 
-  it.each(['gpt-5.5', 'gpt-5.5-2026-04-23', 'o4-mini', 'o3-mini', 'o1'])('reserves completion tokens and limits reasoning effort for %s', async (model) => {
+  it.each(['gpt-5.5', 'gpt-5.5-2026-04-23', 'gpt-6-luna', 'o4-mini', 'o3-mini', 'o1'])('reserves completion tokens and limits reasoning effort for %s', async (model) => {
     const fetchSpy = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       choices: [{ message: { content: 'provider response' } }],
     })));
@@ -213,6 +213,7 @@ describe('callConfiguredProvider', () => {
   it.each([
     { model: 'custom-model', parameters: { max_tokens: 128, temperature: 0.3 } },
     { model: 'gpt-5.5', parameters: { max_completion_tokens: 128 } },
+    { model: 'gpt-6-luna', parameters: { max_tokens: 128, temperature: 0.3 } },
   ])('preserves the compatible endpoint parameters for $model without adding unsupported reasoning controls', async ({ model, parameters }) => {
     const fetchSpy = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       choices: [{ message: { content: 'provider response' } }],

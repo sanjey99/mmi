@@ -6,6 +6,8 @@
 
 # Web static export output (npx expo export --platform web)
 /dist
+/dist-test
+/.web-export-*
 /coverage
 /test-results
 

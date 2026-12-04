@@ -1,3 +1,5 @@
+import { DEFAULT_SCORING_MODEL } from './aiModelProfile.ts';
+
 export type AIConfigValues = Record<string, string | null | undefined>;
 
 export type AdminAIConfigResponse = {
@@ -24,7 +26,7 @@ const MAX_API_KEY_LENGTH = 1000;
 export function createAdminAiConfigResponse(config: AIConfigValues): AdminAIConfigResponse {
   return {
     provider: config.ai_provider ?? 'anthropic',
-    model: config.ai_model ?? 'claude-3-5-haiku-20241022',
+    model: config.ai_model ?? DEFAULT_SCORING_MODEL,
     baseUrl: config.ai_base_url ?? '',
     isConfigured: Boolean(config.ai_api_key?.trim()),
   };

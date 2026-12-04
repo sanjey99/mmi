@@ -198,9 +198,20 @@ describe('authStore.signOut', () => {
     const updateA = useAuthStore.getState().updateProfile({ full_name: 'Updated Admin A' });
     await authMocks.listener?.('SIGNED_OUT', null as never);
     delayedUpdate.resolve({ data: updatedProfileA, error: null });
-    await updateA;
+    await expect(updateA).rejects.toThrow();
 
     expect(useAuthStore.getState().profile).toBeNull();
+  });
+
+  it('reports an unverified identity and a missing update acknowledgement to the form', async () => {
+    const user = { id: 'user-a' };
+    useAuthStore.setState({ session: { user } as never, profile: createProfile(user.id, false) as never });
+    authMocks.getUser.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } });
+    await expect(useAuthStore.getState().updateProfile({ full_name: 'Edited' })).rejects.toThrow();
+    expect(profileMocks.from).not.toHaveBeenCalled();
+    authMocks.getUser.mockResolvedValueOnce({ data: { user } });
+    profileMocks.single.mockResolvedValueOnce({ data: null, error: null });
+    await expect(useAuthStore.getState().updateProfile({ full_name: 'Edited' })).rejects.toThrow();
   });
 
   it('returns from the auth callback before starting the profile request', async () => {

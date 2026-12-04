@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const appOrigin = 'https://mmi-hazel.vercel.app';
+const appOrigin = 'https://www.theinterviewstation.com';
 const healthKeys = ['database', 'retention', 'scoring', 'runtime'];
 const maxResponseBytes = 4_096;
 
@@ -91,6 +91,16 @@ export async function installReadOnlyBrowserRoutes(context, allowedOrigin) {
   });
 }
 
+export function hasCallbackProtections(headers) {
+  return headers['cache-control']?.toLowerCase().split(',').some(value => value.trim() === 'no-store') === true
+    && headers['referrer-policy'] === 'no-referrer'
+    && headers['content-security-policy']?.split(';').some(value => value.trim() === "frame-ancestors 'none'") === true;
+}
+
+export function loginSubmitReadyForProbe(enabled, captchaGroupVisible, blockedCaptchaScript) {
+  return enabled || (captchaGroupVisible && blockedCaptchaScript);
+}
+
 export async function checkPublicLogin() {
   let browser;
   try {
@@ -104,19 +114,30 @@ export async function checkPublicLogin() {
     await installReadOnlyBrowserRoutes(context, appOrigin);
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
+    const callback = await context.request.head(appOrigin + '/auth/callback', { maxRedirects: 0, timeout: 10_000 });
+    if (callback.status() !== 200 || !hasCallbackProtections(callback.headers())) return ['PUBLIC_CALLBACK_HEADERS_FAILED'];
+    let blockedCaptchaScript = false;
+    page.on('requestfailed', request => {
+      const resource = new URL(request.url());
+      if (request.resourceType() === 'script' && resource.origin === 'https://challenges.cloudflare.com'
+        && resource.pathname === '/turnstile/v0/api.js') blockedCaptchaScript = true;
+    });
     const response = await page.goto(`${appOrigin}/login`, { waitUntil: 'domcontentloaded', timeout: 25_000 });
     if (!response || response.status() !== 200) return ['PUBLIC_LOGIN_HTTP_FAILED'];
+    const signInButton = page.getByRole('button', { name: /^(?:Sign in|Enter circuit)$/ });
     await Promise.all([
       page.getByText('INTERVIEW STATION', { exact: true }).waitFor({ state: 'visible' }),
       page.getByLabel('Email address', { exact: true }).waitFor({ state: 'visible' }),
       page.getByLabel('Password', { exact: true }).waitFor({ state: 'visible' }),
-      page.getByRole('button', { name: 'Enter circuit', exact: true }).waitFor({ state: 'visible' }),
+      signInButton.waitFor({ state: 'visible' }),
     ]);
+    const captchaGroupVisible = await page.getByRole('group', { name: 'Security check', exact: true }).isVisible();
+    if (captchaGroupVisible) await page.getByRole('button', { name: 'Retry security check' }).waitFor({ state: 'visible' });
     const location = new URL(page.url());
     if (location.origin !== appOrigin || location.pathname !== '/login' || location.search || location.hash
       || !await page.getByLabel('Email address', { exact: true }).isEditable()
       || !await page.getByLabel('Password', { exact: true }).isEditable()
-      || !await page.getByRole('button', { name: 'Enter circuit', exact: true }).isEnabled()) {
+      || !loginSubmitReadyForProbe(await signInButton.isEnabled(), captchaGroupVisible, blockedCaptchaScript)) {
       return ['PUBLIC_LOGIN_UI_FAILED'];
     }
     return [];

@@ -147,6 +147,19 @@ const resolveDenoDns: ResolveDns = async (hostname, recordType) => {
   return deno.Deno.resolveDns(hostname, recordType);
 };
 
+// Validate the effective model and endpoint before reserving a paid response.
+export async function isPaidScoringConfigReady(config: AiConfig): Promise<boolean> {
+  if (!config.apiKey.trim() || !config.model.trim() || config.model.trim() === 'claude-3-5-haiku-20241022'
+    || !(config.inputRatePerMillion > 0 && config.outputRatePerMillion > 0 && config.cachedInputRatePerMillion >= 0)) return false;
+  if (config.provider !== 'openai_compatible') return config.provider === 'anthropic' || config.provider === 'openai';
+  try {
+    await assertSafeProviderUrl(config.baseUrl ?? '', providerAllowedHosts(), resolveDenoDns);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function openAiEndpoint(baseUrl: URL): string {
   const endpoint = new URL(baseUrl.toString());
   endpoint.pathname = `${endpoint.pathname.replace(/\/?v1\/?$/, '').replace(/\/$/, '')}/v1/chat/completions`;
@@ -312,7 +325,10 @@ export async function callConfiguredProvider(
       Authorization: `Bearer ${config.apiKey}`,
     };
   const usesGpt55ChatParameters = /^gpt-5\.5(?:-|$)/.test(config.model);
-  const usesReasoningChatParameters = usesGpt55ChatParameters || /^o[134](?:-|$)/.test(config.model);
+  const usesGpt6LunaChatParameters = !customOpenAiCompatible && /^gpt-6-luna(?:-|$)/.test(config.model);
+  const usesReasoningChatParameters = usesGpt55ChatParameters
+    || usesGpt6LunaChatParameters
+    || /^o[134](?:-|$)/.test(config.model);
   const supportsReasoningEffort = !/^o1-(?:mini|preview)(?:-|$)/.test(config.model);
   const body = provider === 'anthropic'
     ? {

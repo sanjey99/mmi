@@ -67,6 +67,7 @@ async function installSyntheticMmiApi(page: Page) {
     const path = new URL(request.url()).pathname;
     if (path === '/auth/v1/user') return route.fulfill(json(user));
     if (path === '/rest/v1/profiles') return route.fulfill(json(profile));
+    if (path === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return route.fulfill(json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' }));
     if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options') {
       return route.fulfill(json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155 }));
     }

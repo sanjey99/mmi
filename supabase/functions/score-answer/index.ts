@@ -16,7 +16,7 @@ import {
   providerFailureDiagnostic,
   type AiConfig,
 } from '../_shared/aiProvider.ts';
-import { applyAiModelProfile } from '../_shared/aiModelProfile.ts';
+import { applyAiModelProfile, DEFAULT_SCORING_MODEL } from '../_shared/aiModelProfile.ts';
 import {
   hashLegacyAnswer,
   parseLegacyScoringRequest,
@@ -127,7 +127,7 @@ Deno.serve(async (request) => {
   }
   const defaultProviderConfig: AiConfig = {
     provider: configuration.ai_provider ?? 'anthropic',
-    model: configuration.ai_model ?? 'claude-3-5-haiku-20241022',
+    model: configuration.ai_model ?? DEFAULT_SCORING_MODEL,
     apiKey: configuration.ai_api_key,
     baseUrl: configuration.ai_base_url ?? null,
     inputRatePerMillion: 0,

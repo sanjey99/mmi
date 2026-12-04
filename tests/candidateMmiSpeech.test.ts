@@ -204,6 +204,37 @@ describe('candidate MMI browser speech port', () => {
     expect(unsupportedPort.getCapability()).toEqual({ supported: false, implementation: 'none' });
   });
 
+  it('flushes a final native result while intentionally stopping a response, then ignores late events', async () => {
+    const instances: FakeRecognition[] = [];
+    const finals: string[] = [];
+    const statuses: string[] = [];
+    const port = createBrowserSpeechPort({ SpeechRecognition: fakeConstructor(instances) });
+    await port.start({ responseIdentity: responseOne, onFinalFragment: value => finals.push(value), onInterimText: vi.fn(), onStatus: value => statuses.push(value) });
+    const stopping = port.stopAndFlush({ responseIdentity: responseOne });
+
+    expect(instances[0]!.stop).toHaveBeenCalledOnce();
+    instances[0]!.emitResult({ isFinal: true, transcript: 'last sentence' });
+    instances[0]!.onend?.();
+    await stopping;
+    instances[0]!.emitResult({ isFinal: true, transcript: 'late sentence' });
+
+    expect(finals).toEqual(['last sentence']);
+    expect(statuses).toEqual([]);
+  });
+
+  it('bounds an intentional stop when native recognition never ends', async () => {
+    vi.useFakeTimers();
+    const instances: FakeRecognition[] = [];
+    const port = createBrowserSpeechPort({ SpeechRecognition: fakeConstructor(instances) });
+    await port.start({ responseIdentity: responseOne, onFinalFragment: vi.fn(), onInterimText: vi.fn(), onStatus: vi.fn() });
+    const stopping = port.stopAndFlush({ responseIdentity: responseOne, timeoutMs: 250 });
+
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(stopping).resolves.toBeUndefined();
+    expect(instances[0]!.abort).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
   it('resolves successful preflight only from native onstart, stops it immediately, and retains no results', async () => {
     const instances: FakeRecognition[] = [];
     const statuses: string[] = [];

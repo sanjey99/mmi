@@ -152,6 +152,9 @@ describe('admin MMI API', () => {
     await expect(api.getAssessment(responseId, 'curiosity' as never)).rejects.toMatchObject({ kind: 'invalid_request' });
     await expect(api.getAssessment('not-a-uuid', 'support')).rejects.toMatchObject({ kind: 'invalid_request' });
     await expect(api.saveAiConfig({ provider: 'anthropic', model: 'claude-test', baseUrl: null, inputRatePerMillion: -1, cachedInputRatePerMillion: 0, outputRatePerMillion: 1 })).rejects.toMatchObject({ kind: 'invalid_request' });
+    await expect(api.saveAiConfig({ provider: 'anthropic', model: 'claude-3-5-haiku-20241022', baseUrl: null, inputRatePerMillion: 1, cachedInputRatePerMillion: 0, outputRatePerMillion: 1 })).rejects.toMatchObject({ kind: 'invalid_request' });
+    await expect(api.saveAiConfig({ provider: 'anthropic', model: 'claude-test', baseUrl: null, inputRatePerMillion: 0, cachedInputRatePerMillion: 0, outputRatePerMillion: 1 })).rejects.toMatchObject({ kind: 'invalid_request' });
+    await expect(api.saveAiConfig({ provider: 'anthropic', model: 'claude-test', baseUrl: null, inputRatePerMillion: 1, cachedInputRatePerMillion: 0, outputRatePerMillion: 0 })).rejects.toMatchObject({ kind: 'invalid_request' });
     expect(client.rpc).not.toHaveBeenCalled();
   });
 

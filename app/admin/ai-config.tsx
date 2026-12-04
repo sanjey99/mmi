@@ -13,7 +13,7 @@ import { supabase } from '../../src/lib/supabase';
 import { colors, layout, text } from '../../src/theme';
 
 const api = createAdminMmiApi(supabase);
-const models: Record<AdminMmiProvider, string> = { anthropic: 'claude-3-5-haiku-20241022', openai: 'gpt-4o-mini', openai_compatible: 'gpt-4o-mini' };
+const models: Record<AdminMmiProvider, string> = { anthropic: 'claude-haiku-4-5-20251001', openai: 'gpt-4o-mini', openai_compatible: 'gpt-4o-mini' };
 type Notice = { title: string; message: string; tone: 'success' | 'error' | 'info' };
 
 export default function AIConfigScreen() {
@@ -41,7 +41,7 @@ export default function AIConfigScreen() {
   const requestSettingsSave = () => {
     const input = settingsInput();
     if (!model.trim() || (provider === 'openai_compatible' && !baseUrl.trim())) { setSettingsNotice({ title: 'Settings incomplete', message: 'A model and HTTPS-compatible base URL are required.', tone: 'error' }); return; }
-    if (Object.values(input).some((value) => typeof value === 'number' && (!Number.isFinite(value) || value < 0))) { setSettingsNotice({ title: 'Rates are invalid', message: 'Use non-negative USD amounts per million tokens.', tone: 'error' }); return; }
+    if (Object.values(input).some((value) => typeof value === 'number' && (!Number.isFinite(value) || value < 0)) || input.inputRatePerMillion <= 0 || input.outputRatePerMillion <= 0) { setSettingsNotice({ title: 'Rates are invalid', message: 'Input and output rates must be positive USD amounts per million tokens; cached input may be zero when the provider does not charge for it.', tone: 'error' }); return; }
     setConfirm('settings');
   };
   const saveSettings = async () => {

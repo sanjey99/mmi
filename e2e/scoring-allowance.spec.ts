@@ -18,6 +18,7 @@ async function installMocks(page: Page, options: Readonly<{ signedOut?: boolean;
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     if (path === '/auth/v1/user') return json(user);
     if (path === '/rest/v1/profiles') return json(profile);
+    if (path === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
     if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1 });
     if (path === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') {
       allowanceRequests.push(route.request().postDataJSON());

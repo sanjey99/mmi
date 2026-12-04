@@ -17,6 +17,7 @@ import {
   type CandidateMmiProviderFailureDiagnostic,
   type CandidateMmiScoringRepository,
 } from './handler.ts';
+import { DEFAULT_SCORING_MODEL } from '../_shared/aiModelProfile.ts';
 import { parseUsdRate } from './rates.ts';
 
 type EdgeDeno = Readonly<{
@@ -78,6 +79,9 @@ const repository: CandidateMmiScoringRepository = {
   claim: (args) =>
     serviceClient.rpc('claim_candidate_mmi_response_scoring', args),
 
+  status: (args) =>
+    serviceClient.rpc('get_candidate_mmi_response_scoring_status', args),
+
   async loadProviderConfig() {
     const { data, error } = await serviceClient
       .from('app_config')
@@ -101,7 +105,7 @@ const repository: CandidateMmiScoringRepository = {
     if (!values.ai_api_key || inputRatePerMillion === null || cachedInputRatePerMillion === null || outputRatePerMillion === null) return {};
     const config: AiConfig = {
       provider: values.ai_provider ?? 'anthropic',
-      model: values.ai_model ?? 'claude-3-5-haiku-20241022',
+      model: values.ai_model ?? DEFAULT_SCORING_MODEL,
       apiKey: values.ai_api_key,
       baseUrl: values.ai_base_url ?? null,
       inputRatePerMillion,

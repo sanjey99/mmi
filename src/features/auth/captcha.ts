@@ -1,3 +1,4 @@
+import { publicConfig } from '../../lib/publicConfig';
 export type AuthCaptchaConfig = Readonly<{ mode: 'off' | 'unavailable'; siteKey: null } | { mode: 'required'; siteKey: string }>;
 export type AuthCaptchaStatus = 'disabled' | 'loading' | 'ready' | 'verified' | 'expired' | 'error' | 'unavailable' | 'submitting';
 export type AuthCaptchaSnapshot = Readonly<{ status: AuthCaptchaStatus; revision: number; canSubmit: boolean }>;
@@ -18,7 +19,7 @@ export function resolveAuthCaptchaConfig(enabled: string | undefined, siteKey: s
   if (typeof siteKey !== 'string' || !/^[A-Za-z0-9_-]{10,128}$/.test(siteKey)) return Object.freeze({ mode: 'unavailable', siteKey: null });
   return Object.freeze({ mode: 'required', siteKey });
 }
-export const authCaptchaConfig = resolveAuthCaptchaConfig(process.env.EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED, process.env.EXPO_PUBLIC_TURNSTILE_SITE_KEY);
+export const authCaptchaConfig = resolveAuthCaptchaConfig(publicConfig.captchaEnabled, publicConfig.siteKey);
 export function isCaptchaRejection(error: unknown): boolean {
   return error !== null && typeof error === 'object' && (error as { code?: unknown }).code === 'captcha_failed';
 }

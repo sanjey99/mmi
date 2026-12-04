@@ -97,6 +97,7 @@ describe('single MMI station route contract', () => {
     const routeSource = readCandidateStationRoute();
 
     expect(routeSource).toMatch(/Test microphone/);
+    expect(routeSource).toMatch(/Cancel microphone test/);
     expect(routeSource).toMatch(/Start station/);
     expect(routeSource).toMatch(/Browser speech service/);
     expect(routeSource).toMatch(/store no raw\s+audio/i);
@@ -120,6 +121,7 @@ describe('single MMI station route contract', () => {
     expect(routeSource).toMatch(/createTranscriptState/);
     expect(routeSource).toMatch(/reduceTranscript/);
     expect(routeSource).toMatch(/Resume microphone/);
+    expect(routeSource).toMatch(/Pause microphone/);
     expect(routeSource).toMatch(/Manual typing remains available/);
     expect(routeSource).toMatch(/runner\(\)[\s\S]*?\.checkpoint/);
     expect(routeSource).toMatch(/2_000/);
@@ -136,7 +138,7 @@ describe('single MMI station route contract', () => {
     expect(routeSource).toMatch(/candidate-mmi-finalization:/);
     expect(routeSource).toMatch(/crypto/);
     expect(routeSource).toMatch(/randomUUID/);
-    expect(routeSource).toMatch(/completeCurrentResponse\(\{ transcript: originalTranscript, finalizationKey \}\)/);
+    expect(routeSource).toMatch(/completeCurrentResponse\(\{ transcript: pendingCompletion\.transcript, finalizationKey \}\)/);
     expect(routeSource).toMatch(/pendingResponseCompletionRef/);
     expect(routeSource).toMatch(/previousCompletion\?\.phaseKey === key/);
     expect(routeSource).toMatch(/originalAction = pending\?\.action \?\? action/);

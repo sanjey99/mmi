@@ -84,6 +84,13 @@ function legacyEntrypoint(profile: unknown = { is_admin: false }, profileError: 
 }
 
 describe('legacy paid scoring administrator boundary', () => {
+  it('uses the current scoring default when no model row exists', async () => {
+    const edge = legacyEntrypoint({ is_admin: true });
+    edge.readConfig.mockResolvedValueOnce({ data: [{ key: 'ai_api_key', value: 'synthetic-key' }], error: null });
+    expect((await edge.invoke()).status).toBe(200);
+    expect(edge.callProvider.mock.calls[0][0].model).toBe('claude-haiku-4-5-20251001');
+  });
+
   it.each(['default', 'gpt-5.5'])('rejects ordinary accounts for %s before config, claims, or provider calls', async modelProfile => {
     const edge = legacyEntrypoint();
     const response = await edge.invoke({ modelProfile });
