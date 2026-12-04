@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { AuthActionShell, authActionStyles } from '../../src/components/auth/AuthActionShell';
 import { FloatingInput } from '../../src/components/ui/Input';
 import { Button } from '../../src/components/ui/Button';
@@ -10,7 +10,13 @@ import { publicSignupService } from '../../src/features/auth/publicSignupService
 import { AuthCaptcha, useAuthCaptcha } from '../../src/components/auth/AuthCaptcha';
 import { AuthCaptchaError } from '../../src/features/auth/captcha';
 
+import { publicConfig } from '../../src/lib/publicConfig';
+
 export default function SignupScreen() {
+  return publicConfig.registrationEnabled === 'true' ? <RegistrationForm /> : <Redirect href="/(auth)/login" />;
+}
+
+function RegistrationForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');

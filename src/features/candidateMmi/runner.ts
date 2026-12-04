@@ -247,8 +247,14 @@ export function createCandidateMmiRunner(api: CandidateMmiApi) {
     leave: (): Promise<void> => {
       if (projection === null)
         return Promise.reject(new CandidateMmiApiError('invalid_request'));
-      if (leavePromise === null)
-        leavePromise = api.abandon(projection.sessionId);
+      if (leavePromise === null) {
+        const attempt = api.abandon(projection.sessionId);
+        const retryableAttempt = attempt.catch(error => {
+          if (leavePromise === retryableAttempt) leavePromise = null;
+          throw error;
+        });
+        leavePromise = retryableAttempt;
+      }
       return leavePromise;
     },
   });

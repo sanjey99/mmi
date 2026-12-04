@@ -1,3 +1,4 @@
+import { publicConfig } from '../../lib/publicConfig';
 import { createClient } from '@supabase/supabase-js';
 import { createEmailActionService, EMAIL_ACTION_CALLBACK_PATH, type EmailActionSession } from './emailActions';
 import { getInitialEmailActionUrl } from './emailActionBootstrap';
@@ -12,8 +13,8 @@ async function updatePasswordForSession({ session, expectedUserId, password }: R
   password: string;
 }>) {
   const scoped = createClient(
-    process.env.EXPO_PUBLIC_SUPABASE_URL!,
-    process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
+    publicConfig.supabaseUrl,
+    publicConfig.supabaseKey,
     {
       auth: {
         storageKey: `interview-station:password-operation:${++passwordOperationId}`,

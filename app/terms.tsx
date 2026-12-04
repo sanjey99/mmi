@@ -19,7 +19,7 @@ const SECTIONS: readonly LegalSection[] = [
   },
   {
     title: 'Acceptable use',
-    paragraphs: ['Use the preview only for interview-practice testing and constructive product evaluation.'],
+    paragraphs: ['Use the service for your own interview practice. Feedback about your experience is welcome.'],
     points: [
       'Use synthetic examples. Do not enter real patient information, confidential workplace information, or another person’s sensitive data.',
       'Do not share access, scrape content, bypass authorization, disrupt the service, or run security testing unless the founding team has agreed the exact scope.',
@@ -37,7 +37,7 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'AI scoring and preview content',
     paragraphs: [
       'When scoring is enabled, the selected prompt and the answer you submit are sent through the Interview Station server to the configured AI provider. The server validates the response, but automation cannot make the feedback fully reliable. The main app and administrator-only model comparison use the same account and practice-data backend.',
-      'Five-level feedback retains scores, per-criterion justifications, and supporting answer excerpts of up to 300 characters per criterion. The full MMI transcript is deleted after successful scoring and within 24 hours when unresolved; the retained excerpts may include a complete short answer. See the Privacy Notice for browser speech, AI processing, and remaining retention decisions.',
+      'Five-level feedback retains scores, per-criterion justifications, and supporting answer excerpts of up to 300 characters per criterion. The full MMI transcript is deleted after successful scoring and within 24 hours when unresolved; the retained excerpts may include a complete short answer. See the Privacy Notice for browser speech, AI processing, and how long your practice history is kept.',
       'The beta interface, authored question bank, scoring format, and related materials belong to their respective rights holders. Your account does not grant a right to copy, redistribute, resell, or publicly publish them.',
     ],
   },
@@ -61,7 +61,7 @@ export default function TermsScreen() {
     <LegalDocument
       code="TERMS / 02"
       title="Terms of use"
-      effectiveDate="21 October 2026"
+      effectiveDate="4 December 2026"
       reviewNotice="Draft updated for UK pre-university applicants, including students under 18, and public registration. The support contact is interviewstation.admin@gmail.com. Operator identity and qualified review of these terms and children's data protection remain pending."
       sections={SECTIONS}
     />

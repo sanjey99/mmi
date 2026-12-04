@@ -1,5 +1,6 @@
 import {
   ProviderRequestError,
+  isPaidScoringConfigReady,
   type AiConfig,
   type AiProviderRequest,
   type AiProviderResult,
@@ -57,6 +58,7 @@ export type CandidateMmiUsage = Readonly<{
 export interface CandidateMmiScoringRepository {
   authenticate: (authorization: string) => Promise<RepositoryResult<{ userId?: string }>>;
   authorizeModelProfile: (args: Readonly<{ userId: string; modelProfile: AiModelProfile }>) => Promise<RepositoryResult<{ allowed?: boolean }>>;
+  status: (args: Readonly<{ p_user_id: string; p_session_id: string; p_prompt_order: number }>) => Promise<RepositoryResult<{ data?: unknown }>>;
   claim: (args: Readonly<{ p_user_id: string; p_session_id: string; p_prompt_order: number; p_lease_token: string }>) => Promise<RepositoryResult<{ data?: unknown }>>;
   loadProviderConfig: () => Promise<RepositoryResult<{ config?: AiConfig }>>;
   complete: (args: Readonly<{ p_response_id: string; p_session_id: string; p_lease_token: string; p_public_assessment: PublicGradedRubricAssessment; p_usage: CandidateMmiUsage }>) => Promise<RepositoryResult<{ data?: unknown }>>;
@@ -175,6 +177,20 @@ export function createCandidateMmiScoringHandler(dependencies: CandidateMmiScori
     try { modelAuthorization = await repository.authorizeModelProfile({ userId: authentication.userId, modelProfile: input.modelProfile }); } catch { return http.json({ code: 'unavailable' }, 500); }
     if (modelAuthorization.error) return http.json({ code: 'unavailable' }, 500);
     if (modelAuthorization.allowed !== true) return http.json({ code: 'model_profile_forbidden' }, 403);
+    let preflight: RepositoryResult<{ config?: AiConfig }>;
+    try { preflight = await repository.loadProviderConfig(); } catch { preflight = { error: true }; }
+    const config = !preflight.error && preflight.config ? applyAiModelProfile(preflight.config, input.modelProfile, gpt55Profile) : null;
+    if (config === null || !await isPaidScoringConfigReady(config)) {
+      let statusResult: RepositoryResult<{ data?: unknown }>;
+      try { statusResult = await repository.status({ p_user_id: authentication.userId, p_session_id: input.sessionId, p_prompt_order: input.promptOrder }); } catch { return http.json({ code: 'unavailable' }, 500); }
+      if (statusResult.error) return http.json({ code: 'unavailable' }, 500);
+      const status = asRecord(statusResult.data)?.status;
+      if (status === 'not_ready') return http.json({ code: 'not_ready' }, 409, { 'Retry-After': '3' });
+      if (status === 'no_response' || status === 'scored') return http.json({ status });
+      if (status === 'in_progress') return http.json({ code: 'in_progress' }, 409, { 'Retry-After': '3' });
+      if (status === 'unavailable') return http.json({ code: 'unavailable' }, 503);
+      return status === 'ready' && !preflight.error ? http.json({ code: 'provider_not_configured' }, 503) : http.json({ code: 'unavailable' }, 500);
+    }
     let leaseToken: string;
     try { leaseToken = createLeaseToken(); } catch { return http.json({ code: 'unavailable' }, 500); }
     if (!UUID_PATTERN.test(leaseToken)) return http.json({ code: 'unavailable' }, 500);
@@ -192,12 +208,6 @@ export function createCandidateMmiScoringHandler(dependencies: CandidateMmiScori
       { 'Retry-After': String(claim.retryAfterSeconds) },
     );
     if (claim.status === 'scored') return http.json({ status: 'scored' });
-    let configuration: RepositoryResult<{ config?: AiConfig }>;
-    try { configuration = await repository.loadProviderConfig(); } catch { await failClaimSafely(repository, claim, leaseToken, 'persistence_failed', null); return http.json({ code: 'unavailable' }, 500); }
-    if (configuration.error) { await failClaimSafely(repository, claim, leaseToken, 'persistence_failed', null); return http.json({ code: 'unavailable' }, 500); }
-    if (!configuration.config) { await failClaimSafely(repository, claim, leaseToken, 'provider_not_configured', null); return http.json({ code: 'provider_not_configured' }, 503); }
-    const config = applyAiModelProfile(configuration.config, input.modelProfile, gpt55Profile);
-    if (config === null) { await failClaimSafely(repository, claim, leaseToken, 'provider_not_configured', null); return http.json({ code: 'provider_not_configured' }, 503); }
     const startedAt = monotonicNow();
     let providerResult: AiProviderResult;
     try {

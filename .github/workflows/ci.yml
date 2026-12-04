@@ -23,6 +23,7 @@ jobs:
       EXPO_NO_DOTENV: '1'
       EXPO_PUBLIC_SUPABASE_URL: https://e2e.supabase.co
       EXPO_PUBLIC_SUPABASE_ANON_KEY: synthetic-publishable-key
+      EXPO_PUBLIC_REGISTRATION_ENABLED: 'true'
       EXPO_PUBLIC_AI_MODEL_PROFILE: default
       EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED: 'false'
       EXPO_PUBLIC_TURNSTILE_SITE_KEY: ''
@@ -41,6 +42,9 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=moderate
 
       - name: Run unit and contract tests
         run: npm test
@@ -78,7 +82,7 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
 
       - name: Export the browser application with synthetic configuration
-        run: npm run build
+        run: npm run build:test
 
       - name: Install Chromium and its system dependencies
         run: npx playwright install --with-deps chromium
@@ -93,7 +97,7 @@ jobs:
         run: npx playwright test --config=playwright.captcha.config.ts
 
       - name: Export enabled CAPTCHA with a public synthetic site key
-        run: npx expo export --platform web --clear
+        run: npm run build:test
         env:
           EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED: 'true'
           EXPO_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
@@ -103,6 +107,13 @@ jobs:
         env:
           EXPO_PUBLIC_AUTH_CAPTCHA_ENABLED: 'true'
           EXPO_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+
+      - name: Verify that invitation-only builds close direct registration
+        env:
+          EXPO_PUBLIC_REGISTRATION_ENABLED: 'false'
+        run: |
+          npm run build:test
+          npm run test:e2e -- --config=playwright.ci.config.ts e2e/registration-closed.spec.ts
 
       # Do not upload traces, browser state, screenshots, or bundles. Even a
       # synthetic test report can contain authentication fields and answer text.

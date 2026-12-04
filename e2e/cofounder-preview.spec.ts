@@ -268,6 +268,9 @@ async function installSupabaseMocks(page: Page) {
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options') {
       return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155 });
     }
+    if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') {
+      return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
+    }
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return json(scoringAllowanceFixture());
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_activity_summary') return json({
       completedToday: 1, completedTotal: 1, streakCurrent: 1, streakLongest: 1, latestCompletedAt: now,

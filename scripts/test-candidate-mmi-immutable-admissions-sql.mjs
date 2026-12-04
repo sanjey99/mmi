@@ -49,6 +49,23 @@ try {
   if (!responseTable) throw new Error('Missing reviewed response table.');
   const lifecycle = `CREATE SCHEMA extensions;
 CREATE EXTENSION "uuid-ossp" WITH SCHEMA extensions;
+CREATE TYPE public.mmi_transcript_retention_mode AS ENUM ('fixed_days', 'account_lifetime');
+CREATE TABLE public.mmi_privacy_notices (
+  version text PRIMARY KEY,
+  processor_name text NOT NULL,
+  notice_text text NOT NULL,
+  retention_mode public.mmi_transcript_retention_mode NOT NULL,
+  retention_days integer,
+  is_active boolean NOT NULL DEFAULT false,
+  published_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE public.profiles
+  ADD COLUMN onboarding_complete boolean NOT NULL DEFAULT false,
+  ADD COLUMN entry_year integer,
+  ADD COLUMN updated_at timestamptz NOT NULL DEFAULT clock_timestamp();
+ALTER TABLE public.candidate_mmi_station_sessions
+  ADD COLUMN privacy_notice_version text REFERENCES public.mmi_privacy_notices(version);
 ${responseTable}
 ALTER TABLE public.candidate_mmi_station_response_drafts ADD COLUMN client_revision bigint NOT NULL DEFAULT 0;
 ALTER TABLE public.candidate_mmi_station_response_drafts ADD COLUMN accepted_at timestamptz NOT NULL DEFAULT clock_timestamp();

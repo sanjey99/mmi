@@ -1,6 +1,8 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { scoringAllowanceFixture } from '../tests/fixtures/scoringAllowance';
 
+declare global { interface Window { testAuthChannel: string } }
+
 const accountId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const sessionId = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
 const activeId = 'cccccccc-3333-4333-8333-cccccccccccc';
@@ -24,10 +26,19 @@ function historyItem(id = sessionId, completedAt: string | null = now) {
 }
 
 type Reply = Readonly<{ data: unknown; status?: number }>;
-async function installMocks(page: Page, respond?: (path: string, body: Record<string, unknown>, count: number) => Promise<Reply | undefined>) {
+async function installMocks(page: Page, respond?: (path: string, body: Record<string, unknown>, count: number) => Promise<Reply | undefined>, storedAccount = user) {
   const requests: { path: string; body: Record<string, unknown> }[] = [];
   const external: string[] = [];
-  await page.addInitScript(({ storedUser, expiry }) => sessionStorage.setItem('sb-e2e-auth-token', JSON.stringify({ access_token: 'synthetic-recovery-token', refresh_token: 'synthetic-recovery-refresh', expires_in: 3600, expires_at: expiry, token_type: 'bearer', user: storedUser })), { storedUser: user, expiry: Math.floor(Date.now() / 1000) + 3600 });
+  await page.addInitScript(({ storedUser, expiry }) => {
+    // Exercise the real SDK listener when simulating an event in this document.
+    window.BroadcastChannel = class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        if (name.startsWith('sb-e2e-auth-token')) window.testAuthChannel = name;
+      }
+    };
+    sessionStorage.setItem('sb-e2e-auth-token', JSON.stringify({ access_token: 'synthetic-recovery-token', refresh_token: 'synthetic-recovery-refresh', expires_in: 3600, expires_at: expiry, token_type: 'bearer', user: storedUser }));
+  }, { storedUser: storedAccount, expiry: Math.floor(Date.now() / 1000) + 3600 });
   await page.routeWebSocket('**/*', socket => { external.push('unexpected-websocket'); socket.close(); });
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -39,8 +50,10 @@ async function installMocks(page: Page, respond?: (path: string, body: Record<st
     const custom = await respond?.(path, body, requests.filter(item => item.path === path).length);
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     if (custom) return json(custom.data, custom.status);
-    if (path === '/auth/v1/user') return json(user);
+    if (path === '/auth/v1/user') return json(storedAccount);
+    if (path === '/auth/v1/logout') return json({});
     if (path === '/rest/v1/profiles') return json(profile);
+    if (path.endsWith('/get_candidate_onboarding_notice_status')) return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
     if (path.endsWith('/get_candidate_mmi_activity_summary')) return json(activity);
     if (path.endsWith('/get_candidate_mmi_scoring_allowance')) return json(scoringAllowanceFixture());
     if (path.endsWith('/get_candidate_mmi_practice_options')) return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5 });
@@ -202,7 +215,7 @@ for (const onboardingComplete of [true, false]) test(`same-account authenticatio
   refreshHeld = true;
   const refreshRead = page.waitForRequest(request => new URL(request.url()).pathname === '/rest/v1/profiles');
   await page.evaluate(storedUser => {
-    const channel = new BroadcastChannel('sb-e2e-auth-token');
+    const channel = new BroadcastChannel(window.testAuthChannel);
     channel.postMessage({ event: 'TOKEN_REFRESHED', session: { access_token: 'synthetic-recovery-token', refresh_token: 'synthetic-recovery-refresh', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: storedUser } });
     channel.close();
   }, user);
@@ -243,7 +256,7 @@ test('a different account cannot retain the previous account tab while its profi
   await page.evaluate(storedUser => {
     const nextSession = { access_token: 'synthetic-switched-token', refresh_token: 'synthetic-switched-refresh', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: storedUser };
     sessionStorage.setItem('sb-e2e-auth-token', JSON.stringify(nextSession));
-    const channel = new BroadcastChannel('sb-e2e-auth-token');
+    const channel = new BroadcastChannel(window.testAuthChannel);
     channel.postMessage({ event: 'SIGNED_IN', session: nextSession });
     channel.close();
   }, nextUser);
@@ -258,4 +271,24 @@ test('a different account cannot retain the previous account tab while its profi
   await expect(page.getByText('Oxford practice', { exact: true })).toHaveCount(0);
   expect(mock.requests.filter(item => item.path.includes('/start_candidate_mmi_station_') || item.path.includes('/functions/'))).toHaveLength(0);
   mock.assertIsolated();
+});
+
+
+test('two tabs can hold different accounts and signing out of one preserves the other', async ({ page, context }) => {
+  const second = await context.newPage();
+  const firstMocks = await installMocks(page);
+  const secondUser = { ...user, id: activeId, email: 'second-candidate@example.test' };
+  const secondMocks = await installMocks(second, async path => path === '/rest/v1/profiles'
+    ? { data: { ...profile, id: activeId, full_name: 'Second Candidate' } } : undefined, secondUser);
+  await page.goto('/practice');
+  await expect(page.getByText('Oxford practice', { exact: true })).toBeVisible();
+  await second.goto('/profile');
+  await expect(second.getByText('Second Candidate', { exact: true }).first()).toBeVisible();
+  await second.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await second.getByRole('button', { name: 'Sign out', exact: true }).last().click();
+  await expect(second).toHaveURL(/\/login$/);
+  await expect(page.getByText('Oxford practice', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('sb-e2e-auth-token')!).user.id)).toBe(accountId);
+  firstMocks.assertIsolated();
+  secondMocks.assertIsolated();
 });

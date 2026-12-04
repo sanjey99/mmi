@@ -97,6 +97,74 @@ DO $$ BEGIN
   ASSERT EXISTS(SELECT 1 FROM pg_index WHERE indexrelid='public.candidate_mmi_station_sessions_owner'::regclass AND indisvalid);
   ASSERT EXISTS(SELECT 1 FROM pg_index WHERE indexrelid='public.candidate_mmi_station_sessions_admission_count'::regclass AND indisvalid);
 END; $$;
+INSERT INTO public.mmi_privacy_notices(version,processor_name,notice_text,retention_mode,retention_days,published_at,is_active)
+VALUES('historical-preview-1','Historical processor','Historical notice','fixed_days',1,pg_catalog.clock_timestamp(),TRUE);
+\ir ../../supabase/migrations/20261204000000_candidate_mmi_notice_acknowledgement.sql
+\ir ../../supabase/migrations/20261204000000_candidate_mmi_notice_acknowledgement.sql
+
+DO $$ BEGIN
+  ASSERT (SELECT version='2026-12-04.1' AND is_active AND published_at IS NOT NULL
+    AND retention_mode='fixed_days'::public.mmi_transcript_retention_mode AND retention_days=1
+    AND notice_text LIKE '%The legal operating person or company has not yet been finalized in this draft.%'
+    AND notice_text LIKE '%Cloudflare serves the main web application.%'
+    AND notice_text LIKE '%If paid plans or trials are offered, Stripe handles checkout and subscription payments.%'
+    AND notice_text LIKE '%Resend delivers account invitations%'
+    AND notice_text LIKE '%within 24 hours if scoring is unresolved.%'
+    FROM public.mmi_privacy_notices WHERE version='2026-12-04.1');
+  ASSERT (SELECT NOT is_active FROM public.mmi_privacy_notices WHERE version='historical-preview-1');
+  ASSERT (SELECT count(*)=1 FROM public.mmi_privacy_notices WHERE version='2026-12-04.1');
+END; $$;
+
+SET request.jwt.claim.sub='00000000-0000-4000-8000-000000000100';
+SET ROLE authenticated;
+DO $$ BEGIN
+  BEGIN
+    PERFORM public.start_candidate_mmi_station_session('all');
+    RAISE EXCEPTION 'Unacknowledged station was admitted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'candidate_privacy_notice_reacknowledgement_required' THEN RAISE; END IF;
+  END;
+END; $$;
+RESET ROLE;
+
+-- Existing accounts remain blocked until they acknowledge the current notice
+-- through the definer RPC. Later legacy fixtures are trusted test setup.
+UPDATE public.profiles
+SET onboarding_complete=TRUE,
+    privacy_notice_version='2026-12-04.1',
+    privacy_notice_acknowledged_at=pg_catalog.clock_timestamp()
+WHERE id<>'00000000-0000-4000-8000-000000000011';
+SET request.jwt.claim.sub='00000000-0000-4000-8000-000000000011';
+SET ROLE authenticated;
+DO $$ BEGIN
+  ASSERT (public.get_candidate_onboarding_notice_status('2026-12-04.1')->>'acknowledgementRequired')='true';
+  BEGIN
+    UPDATE public.profiles SET onboarding_complete=TRUE;
+    RAISE EXCEPTION 'Candidate directly completed onboarding';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.complete_candidate_onboarding('Oxford',2027,'2026-12-04.2');
+    RAISE EXCEPTION 'Stale notice acknowledgement accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'candidate_privacy_notice_version_not_current' THEN RAISE; END IF;
+  END;
+  ASSERT public.complete_candidate_onboarding('Oxford',2027,'2026-12-04.1')->>'acknowledged'='true';
+  ASSERT (public.get_candidate_onboarding_notice_status('2026-12-04.1')->>'acknowledgementRequired')='false';
+END; $$;
+RESET ROLE;
+SET request.jwt.claim.sub='00000000-0000-4000-8000-000000000100';
+SET ROLE authenticated;
+DO $$ BEGIN
+  ASSERT public.start_candidate_mmi_station_session('all')->>'phase'='scenario';
+END; $$;
+RESET ROLE;
+DO $$ BEGIN
+  ASSERT (SELECT session.privacy_notice_version='2026-12-04.1'
+    AND session.privacy_notice_acknowledged_at = profile.privacy_notice_acknowledged_at
+    FROM public.candidate_mmi_station_sessions AS session JOIN public.profiles AS profile ON profile.id=session.user_id
+    WHERE user_id='00000000-0000-4000-8000-000000000100' ORDER BY started_at DESC LIMIT 1);
+END; $$;
 ALTER FUNCTION public.start_candidate_mmi_station_session(text) SET search_path=proof_clock,pg_catalog,public,pg_temp;
 ALTER FUNCTION public.finalize_candidate_mmi_station_response(uuid,smallint,uuid) SET search_path=proof_clock,pg_catalog,public,pg_temp;
 ALTER FUNCTION public.get_candidate_mmi_station_session(uuid) SET search_path=proof_clock,pg_catalog,public,pg_temp;
@@ -210,6 +278,7 @@ SET ROLE anon;
 DO $$ BEGIN BEGIN PERFORM public.start_candidate_mmi_station_session('all'); RAISE EXCEPTION 'Anonymous start allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END; $$;
 RESET ROLE;
 SET ROLE service_role;
+SET request.jwt.claim.role='service_role';
 DO $$ BEGIN BEGIN PERFORM public.start_candidate_mmi_station_session('all'); RAISE EXCEPTION 'Service start allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END; $$;
 UPDATE public.candidate_mmi_station_sessions SET started_at=started_at WHERE id=current_setting('app.fixed_session')::uuid;
 UPDATE public.candidate_mmi_station_sessions SET admission_earliest_at=admission_earliest_at WHERE id=current_setting('app.fixed_session')::uuid;

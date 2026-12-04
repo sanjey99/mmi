@@ -22,6 +22,7 @@ async function installMocks(page: Page, options: Readonly<{ admin?: boolean; res
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     if (path === '/auth/v1/user') return json(user);
     if (path === '/rest/v1/profiles') return json({ ...profile, is_admin: options.admin ?? true });
+    if (path === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
     if (path === '/rest/v1/rpc/get_mmi_operations_dashboard') {
       const { p_testers_only: testersOnly } = route.request().postDataJSON() as { p_testers_only: boolean };
       calls.push(testersOnly);

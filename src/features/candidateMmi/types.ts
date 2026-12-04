@@ -57,6 +57,7 @@ export interface CandidateMmiSpeechPort {
   getCapability(): CandidateMmiSpeechCapability;
   start(input: Readonly<{ responseIdentity: string }> & CandidateMmiSpeechCallbacks): Promise<void>;
   stop(input: Readonly<{ responseIdentity: string }>): Promise<void>;
+  stopAndFlush(input: Readonly<{ responseIdentity: string; timeoutMs?: number }>): Promise<void>;
   preflight(input: Readonly<{ onStatus: (status: CandidateMmiSpeechStatus) => void }>): Promise<CandidateMmiSpeechStatus>;
   abort(): Promise<void>;
 }

@@ -754,6 +754,18 @@ describe('candidate MMI runner finalization boundary', () => {
     expect(api.abandon).toHaveBeenCalledExactlyOnceWith(sessionId);
   });
 
+  it('allows a failed leave request to be retried', async () => {
+    const api = apiFixture();
+    api.abandon.mockRejectedValueOnce(new Error('temporary network failure'));
+    const runner = createCandidateMmiRunner(api);
+    await runner.start();
+
+    await expect(runner.leave()).rejects.toThrow('temporary network failure');
+    await expect(runner.leave()).resolves.toBeUndefined();
+
+    expect(api.abandon).toHaveBeenCalledTimes(2);
+  });
+
   it('restores through refresh and accepts the server completed transition', async () => {
     const api = apiFixture();
     api.refresh

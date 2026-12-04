@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,12 @@ import { Button } from '../src/components/ui/Button';
 import { InlineNotice } from '../src/components/feedback/InlineNotice';
 import { LegalFooter } from '../src/components/legal/LegalFooter';
 import { colors, text } from '../src/theme';
+import {
+  PRIVACY_NOTICE_VERSION,
+  completeCandidateOnboarding,
+  getCandidateOnboardingNoticeStatus,
+} from '../src/features/onboarding/noticeAcknowledgement';
+import { supabase } from '../src/lib/supabase';
 
 const UNIVERSITIES = ['Oxford', 'Cambridge', 'UCL', 'Imperial', 'King\'s', 'Edinburgh', 'Manchester', 'Bristol', 'Leeds', 'Other'];
 const YEARS = [2026, 2027, 2028];
@@ -17,9 +23,31 @@ export default function OnboardingScreen() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
-  const updateProfile = useAuthStore(s => s.updateProfile);
+  const refreshProfile = useAuthStore(s => s.refreshProfile);
   const session = useAuthStore(s => s.session);
+  const profile = useAuthStore(s => s.profile);
   const authLoading = useAuthStore(s => s.loading);
+  const [noticeReady, setNoticeReady] = useState(false);
+
+  useEffect(() => {
+    const savedUniversity = UNIVERSITIES.find(value => value.toLowerCase() === profile?.university_target?.toLowerCase());
+    if (savedUniversity) setUniversity(savedUniversity);
+    if (profile?.entry_year && YEARS.includes(profile.entry_year)) setYear(profile.entry_year);
+  }, [profile?.entry_year, profile?.university_target]);
+
+  useEffect(() => {
+    if (authLoading || !session) return;
+    let active = true;
+    setNoticeReady(false);
+    void getCandidateOnboardingNoticeStatus({ rpc: supabase.rpc.bind(supabase) })
+      .then(() => {
+        if (active) setNoticeReady(true);
+      })
+      .catch(() => {
+        if (active) setErrorMessage('The current Privacy Notice is unavailable. Refresh or update the app before continuing.');
+      });
+    return () => { active = false; };
+  }, [authLoading, session?.user.id]);
 
   const handleContinue = async () => {
     if (!university) {
@@ -30,17 +58,27 @@ export default function OnboardingScreen() {
       setErrorMessage('Please read the Terms and Privacy Notice before continuing.');
       return;
     }
+    if (!noticeReady) {
+      setErrorMessage('The current Privacy Notice is unavailable. Refresh or update the app before continuing.');
+      return;
+    }
     setErrorMessage(null);
     setLoading(true);
     try {
-      await updateProfile({
-        university_target: university.toLowerCase(),
-        entry_year: year,
-        onboarding_complete: true,
+      await completeCandidateOnboarding({ rpc: supabase.rpc.bind(supabase) }, {
+        universityTarget: university,
+        entryYear: year,
       });
+      await refreshProfile();
       router.replace('/(tabs)');
-    } catch {
-      setErrorMessage('Your orientation details were not saved. Check your connection and try again.');
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
+      if (message === 'candidate_privacy_notice_version_not_current') {
+        setNoticeReady(false);
+        setErrorMessage('The Privacy Notice changed while you were setting up. Refresh or update the app, then review the current notice before continuing.');
+      } else {
+        setErrorMessage('Your orientation details were not saved. Check your connection and try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -88,9 +126,9 @@ export default function OnboardingScreen() {
         <LegalFooter />
         <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: acknowledged }} accessibilityLabel="I have read the Terms and Privacy Notice" onPress={() => setAcknowledged(value => !value)} style={styles.acknowledgement}>
           <Text style={styles.check}>{acknowledged ? '☑' : '☐'}</Text>
-          <Text style={styles.acknowledgementText}>I have read the Terms and Privacy Notice.</Text>
+          <Text style={styles.acknowledgementText}>I have read the Terms and Privacy Notice (version {PRIVACY_NOTICE_VERSION}).</Text>
         </TouchableOpacity>
-        <Button label="Enter the circuit" onPress={handleContinue} loading={loading} style={{ marginTop: 24 }} />
+        <Button label="Enter the circuit" onPress={handleContinue} loading={loading || !noticeReady} style={{ marginTop: 24 }} />
       </ScrollView>
     </SafeAreaView>
   );

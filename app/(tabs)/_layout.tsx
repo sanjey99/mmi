@@ -1,8 +1,11 @@
 import { Redirect, Tabs } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, StyleSheet } from 'react-native';
 import { colors, text } from '../../src/theme';
 import { useAuthStore } from '../../src/stores/authStore';
 import { previewTabs } from '../../src/navigation/tabConfig';
+import { supabase } from '../../src/lib/supabase';
+import { getCandidateOnboardingNoticeStatus } from '../../src/features/onboarding/noticeAcknowledgement';
 
 function TabIcon({ focused, station, label }: { focused: boolean; station: string; label: string }) {
   return (
@@ -16,6 +19,21 @@ function TabIcon({ focused, station, label }: { focused: boolean; station: strin
 
 export default function TabLayout() {
   const { session, profile, loading } = useAuthStore();
+  const [acknowledgementRequired, setAcknowledgementRequired] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!session || !profile?.onboarding_complete) return;
+    let active = true;
+    setAcknowledgementRequired(null);
+    void getCandidateOnboardingNoticeStatus({ rpc: supabase.rpc.bind(supabase) })
+      .then(status => {
+        if (active) setAcknowledgementRequired(status.acknowledgementRequired);
+      })
+      .catch(() => {
+        if (active) setAcknowledgementRequired(true);
+      });
+    return () => { active = false; };
+  }, [session?.user.id, profile?.onboarding_complete]);
 
   // Keep the selected tab mounted during a refresh of the same restored account.
   // A new account still waits until its own profile has been loaded.
@@ -28,6 +46,10 @@ export default function TabLayout() {
   }
   if (!session) return <Redirect href="/(auth)/login" />;
   if (!profile?.onboarding_complete) return <Redirect href="/onboarding" />;
+  if (acknowledgementRequired === null) {
+    return <View style={styles.loading}><ActivityIndicator color={colors.teal[400]} size="large" accessibilityLabel="Checking your Privacy Notice acknowledgement" /></View>;
+  }
+  if (acknowledgementRequired) return <Redirect href="/onboarding" />;
 
   return (
     <Tabs

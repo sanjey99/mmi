@@ -1,5 +1,6 @@
 import React from 'react';
 import { LegalDocument, type LegalSection } from '../src/components/legal/LegalDocument';
+import { PRIVACY_NOTICE_VERSION } from '../src/features/onboarding/noticeAcknowledgement';
 
 const SECTIONS: readonly LegalSection[] = [
   {
@@ -41,8 +42,9 @@ const SECTIONS: readonly LegalSection[] = [
   {
     title: 'Service providers and AI processing',
     paragraphs: [
-      'Vercel serves the static web application. Supabase provides authentication, database, and Edge Function services. When scoring is enabled, the server sends the selected prompt and submitted answer to the AI provider configured by the founding team. Browser speech and AI providers may process data under their own terms and retention practices. Authorized founders may review product feedback and support records.',
-      'Google Gmail delivers account invitations, confirmation messages, and password-reset emails through the dedicated Interview Station mailbox. Google processes the recipient email address, message content, account-action link, and delivery metadata. Sent-mail copies may remain in that mailbox. If you email support, your message and any information you include are also handled by Gmail and the team members with access to the mailbox. Do not send passwords, sign-in links, or real patient details to support.',
+      'Cloudflare serves the main web application. Supabase provides authentication, database, and Edge Function services. When scoring is enabled, the server sends the selected prompt and submitted answer to the AI provider configured by the founding team. Browser speech and AI providers may process data under their own terms and retention practices. Authorized founders may review product feedback and support records.',
+      'If paid plans or trials are offered, Stripe handles checkout and subscription payments. The billing service links your account to Stripe customer, checkout and subscription identifiers, plan, status and access dates. Trial checks store coded identifiers derived from email and card information to prevent repeat claims. Contact support about billing records when you request an export or close an account.',
+      'Resend delivers account invitations, confirmation messages, and password-reset emails for the main application. Resend processes the recipient email address, message content, account-action link, and delivery metadata. If you email our Gmail support address, Google and the team members with access to the mailbox handle your message and any information you include. Do not send passwords, sign-in links, or real patient details to support.',
       'The main app and administrator-only GPT-5.5 comparison app use the same Supabase project, accounts, and practice-history data. Tester accounts do not gain administrator privileges or access to another account’s private practice records. The configured scoring provider and its handling settings must be confirmed for the external test.',
       'These providers may process data in countries outside your own. Contractual safeguards, project regions, provider settings, and current subprocessor lists must be confirmed before a wider round. We do not sell preview personal data or use it for advertising.',
     ],
@@ -59,15 +61,15 @@ const SECTIONS: readonly LegalSection[] = [
     paragraphs: [
       'The runtime-error counters are retained for seven full UTC days plus the current day, up to eight days while the daily cleanup is healthy. Aggregate activity and cost views use existing account and practice records; we do not add advertising trackers or session replay.',
       'Daily feedback-use records and first-admission response IDs and timestamps are kept for seven full UTC days plus the current day, up to eight days while the daily cleanup is healthy. They enforce fair-use limits and protect the shared service from excess spending. They do not add answer text or make your records public.',
-      'Account-email copies and support correspondence in Gmail have a separate retention policy from practice transcripts. That mailbox retention period and who may access it still require approval before wider public access. Expiry of an account-action link does not delete the email copy.',
-      'Structured practice outcomes, bounded supporting answer excerpts, and scoring justifications are kept while needed to provide your practice history, investigate issues, evaluate the product, and meet applicable obligations. Our application and database delete the full MMI transcript immediately after successful scoring and within 24 hours when unresolved; raw MMI audio is never stored by us. Supporting excerpts remain with your feedback and may include a complete short answer. External speech and AI providers may retain or process data under their own terms. Exact retention periods for other records still require approval before wider public access.',
+      'If you contact support, the founding team aims to delete its Gmail copy within 30 days after closing the request. Resend delivery logs and provider backups have separate retention schedules that the team must verify before public registration. Expiry of an account-action link does not remove delivered mail from your inbox.',
+      'Structured practice outcomes, bounded supporting answer excerpts, and scoring justifications form your practice history and are kept for the lifetime of your account. When you ask us to close your account, we verify the request and delete this history with your account. Our application and database delete the full MMI transcript immediately after successful scoring and within 24 hours when unresolved; raw MMI audio is never stored by us. Supporting excerpts remain with your feedback and may include a complete short answer. External speech and AI providers may retain or process data under their own terms.',
       'Ask the founding team to access, correct, export, restrict, object to use of, or delete information associated with your account. The available rights depend on the applicable law and legal basis. You may also raise a concern with the relevant data-protection authority; UK participants can contact the Information Commissioner’s Office.',
     ],
   },
   {
     title: 'Scope and changes',
     paragraphs: [
-      'This beta is being prepared for UK pre-university applicants, including students under 18, with public registration as well as invitations. We apply the same privacy defaults to all accounts rather than collect age information. A children’s data protection impact assessment and review of the operator, contact, providers, legal bases, and retention decisions remain launch tasks. We will explain material changes in the app or through the working contact channel.',
+      'This beta is being prepared for UK pre-university applicants, including students under 18, with public registration as well as invitations. We use the same privacy defaults across accounts and do not collect age information. A children’s data protection impact assessment and review of the operator, contact, providers, legal bases, and retention decisions remain launch tasks. We will explain material changes in the app or through the working contact channel.',
     ],
   },
 ];
@@ -75,10 +77,10 @@ const SECTIONS: readonly LegalSection[] = [
 export default function PrivacyScreen() {
   return (
     <LegalDocument
-      code="PRIVACY / 03"
+      code={`PRIVACY / ${PRIVACY_NOTICE_VERSION}`}
       title="Privacy notice"
-      effectiveDate="21 October 2026"
-      reviewNotice="Draft updated for UK pre-university applicants, including students under 18, and public registration. The support/privacy contact is interviewstation.admin@gmail.com. Controller identity, legal bases, international-transfer safeguards, retention periods, and children's data protection assessment still require qualified review."
+      effectiveDate="4 December 2026"
+      reviewNotice="Draft updated for UK pre-university applicants, including students under 18, and public registration. The support/privacy contact is interviewstation.admin@gmail.com. Controller identity, legal bases, international-transfer safeguards, provider retention schedules, and children's data protection assessment still require qualified review."
       sections={SECTIONS}
     />
   );

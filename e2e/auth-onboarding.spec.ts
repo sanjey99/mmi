@@ -33,6 +33,7 @@ async function installAuthMocks(page: Page, options: Readonly<{
   holdUserLookup?: boolean;
   signupUnavailable?: boolean;
   existingSignupAccount?: boolean;
+  acknowledgementRequired?: boolean;
 }> = {}) {
   const requests: AuthRequest[] = [];
   const unexpectedHosts: string[] = [];
@@ -61,6 +62,7 @@ async function installAuthMocks(page: Page, options: Readonly<{
     onboarding_complete: options.onboardingComplete ?? false, is_admin: false,
     created_at: timestamp, updated_at: timestamp,
   };
+  let acknowledgementRequired = options.acknowledgementRequired ?? !profile.onboarding_complete;
   page.on('console', (message) => { consoleMessages.push(message.text()); });
   await page.route('https://*.supabase.co/**', async (route) => {
     unexpectedHosts.push(new URL(route.request().url()).hostname);
@@ -100,6 +102,21 @@ async function installAuthMocks(page: Page, options: Readonly<{
       if (request.method() === 'PATCH' && body && typeof body === 'object') profile = { ...profile, ...body };
       return json(profile);
     }
+    if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') {
+      return json({ acknowledgementRequired, noticeVersion: '2026-12-04.1' });
+    }
+    if (url.pathname === '/rest/v1/rpc/complete_candidate_onboarding') {
+      const details = body as { p_university_target?: string; p_entry_year?: number; p_privacy_notice_version?: string };
+      if (details.p_privacy_notice_version !== '2026-12-04.1') return json({ message: 'candidate_privacy_notice_version_not_current' }, 400);
+      profile = {
+        ...profile,
+        university_target: details.p_university_target ?? profile.university_target,
+        entry_year: details.p_entry_year ?? profile.entry_year,
+        onboarding_complete: true,
+      };
+      acknowledgementRequired = false;
+      return json({ acknowledged: true });
+    }
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1 });
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return json(scoringAllowanceFixture());
     if (url.pathname === '/rest/v1/rpc/list_candidate_mmi_history') return json([]);
@@ -118,7 +135,9 @@ async function installAuthMocks(page: Page, options: Readonly<{
       const requestLocations = await page.evaluate(() => (window as Window & { __authRequestLocations?: { href: string; requestPath: string }[] }).__authRequestLocations ?? []);
       for (const location of requestLocations) {
         const browserUrl = new URL(location.href);
-        expect(browserUrl.search, `Credential query before ${location.requestPath}`).toBe('');
+        for (const credentialParameter of ['access_token', 'refresh_token', 'token_hash', 'code']) {
+          expect(browserUrl.searchParams.has(credentialParameter), `Credential query before ${location.requestPath}`).toBe(false);
+        }
         expect(browserUrl.hash, `Credential fragment before ${location.requestPath}`).toBe('');
       }
       const visible = await page.locator('body').innerText();
@@ -162,6 +181,38 @@ test('an invitation requires a matching password and completed orientation befor
   await page.getByRole('checkbox', { name: 'I have read the Terms and Privacy Notice', exact: true }).click();
   await page.getByRole('button', { name: 'Enter the circuit', exact: true }).click();
   await expect(page.getByText('Choose an interview station', { exact: true })).toBeVisible();
+  expect(mock.requests.filter((request) => request.path === '/rest/v1/rpc/complete_candidate_onboarding')).toHaveLength(1);
+  await mock.assertIsolated();
+});
+
+test('a direct practice link sends an unacknowledged account to the current Privacy Notice', async ({ page }) => {
+  const mock = await installAuthMocks(page, { onboardingComplete: false });
+  await page.addInitScript(({ savedSession }) => {
+    sessionStorage.setItem('sb-e2e-auth-token', JSON.stringify(savedSession));
+  }, { savedSession: session });
+
+  await page.goto('/practice/mmi-station?sessionId=11111111-1111-4111-8111-111111111111');
+
+  await expect(page.getByText('Set your candidate brief', { exact: true })).toBeVisible();
+  expect(mock.requests.filter((request) => request.path.includes('candidate_mmi_station'))).toHaveLength(0);
+  await mock.assertIsolated();
+});
+
+test('a legacy completed profile must re-acknowledge without losing its saved candidate brief', async ({ page }) => {
+  const mock = await installAuthMocks(page, { onboardingComplete: true, acknowledgementRequired: true });
+  await page.addInitScript(({ savedSession }) => {
+    sessionStorage.setItem('sb-e2e-auth-token', JSON.stringify(savedSession));
+  }, { savedSession: session });
+
+  await page.goto('/practice');
+
+  await expect(page.getByText('Set your candidate brief', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'I have read the Terms and Privacy Notice', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter the circuit', exact: true }).click();
+  await expect(page.getByText('Choose an interview station', { exact: true })).toBeVisible();
+  const acknowledgements = mock.requests.filter((request) => request.path === '/rest/v1/rpc/complete_candidate_onboarding');
+  expect(acknowledgements).toHaveLength(1);
+  expect(acknowledgements[0]?.body).toMatchObject({ p_university_target: 'oxford', p_entry_year: 2027 });
   await mock.assertIsolated();
 });
 

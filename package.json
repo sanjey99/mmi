@@ -7,16 +7,17 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "export:web": "expo export --platform web",
+    "export:web": "node scripts/build-web.mjs",
     "build": "npm run export:web",
     "typecheck": "tsc --noEmit && npm run typecheck:edge-handler",
     "typecheck:edge-handler": "tsc -p tsconfig.edge-handler.json",
     "test": "npm run test:node && npm run test:vitest",
-    "test:node": "node --test tests/mmi*.test.ts",
+    "test:node": "node --test tests/mmi*.test.ts tests/releaseBuild.test.mjs",
     "test:vitest": "vitest run",
     "test:integration:mutating": "node scripts/run-mutating-integration-tests.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80 tests/mmi*.test.ts && vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:test": "node scripts/build-web.mjs --test"
   },
   "dependencies": {
     "@expo-google-fonts/barlow-condensed": "^0.4.1",
@@ -48,19 +49,26 @@
     "react-native-url-polyfill": "^2.0.0",
     "react-native-web": "^0.21.0",
     "react-native-worklets": "0.7.4",
-    "zustand": "^5.0.2"
+    "zustand": "^5.0.2",
+    "decode-uri-component": "file:packages/url-decoder-cjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@babel/core": "^7.25.2",
     "@playwright/test": "^1.62.1",
     "@types/react": "~19.2.10",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "4.1.12",
     "babel-preset-expo": "~55.0.24",
     "typescript": "^5.3.3",
-    "vitest": "^4.1.10"
+    "vitest": "4.1.12"
   },
   "overrides": {
-    "shell-quote": "1.11.0"
+    "shell-quote": "1.11.0",
+    "query-string": {
+      "decode-uri-component": "$decode-uri-component"
+    },
+    "glob@^13.0.0": "14.0.7",
+    "minimatch@^10.2.2": "11.0.10",
+    "zod@^3.25.76": "4.6.7"
   }
 }

@@ -1,5 +1,7 @@
 import type { AiConfig } from './aiProvider.ts';
 
+export const DEFAULT_SCORING_MODEL = 'claude-haiku-4-5-20251001';
+
 export type AiModelProfile = 'default' | 'gpt-5.5';
 
 export type Gpt55Profile = Readonly<{

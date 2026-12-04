@@ -104,3 +104,18 @@ test('a successful backend and public UI probe report a single safe success code
     publicProbe: async () => [], write: (line) => output.push(line) }), 0);
   assert.deepEqual(output, ['MONITOR_OK']);
 });
+
+test('the public callback requires effective no-store, no-referrer and anti-framing headers', async () => {
+  const { hasCallbackProtections } = await import('../scripts/check-operations.mjs');
+  const headers = { 'content-security-policy': "frame-ancestors 'none'", 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer' };
+  assert.equal(hasCallbackProtections(headers), true);
+  for (const key of Object.keys(headers)) assert.equal(hasCallbackProtections({ ...headers, [key]: '' }), false);
+});
+
+test('login probe accepts a disabled submit only when the isolated probe blocked its CAPTCHA script', async () => {
+  const { loginSubmitReadyForProbe } = await import('../scripts/check-operations.mjs');
+  assert.equal(loginSubmitReadyForProbe(false, true, true), true);
+  assert.equal(loginSubmitReadyForProbe(false, false, true), false);
+  assert.equal(loginSubmitReadyForProbe(false, true, false), false);
+  assert.equal(loginSubmitReadyForProbe(true, false, false), true);
+});

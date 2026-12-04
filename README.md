@@ -27,7 +27,7 @@ Each station combines a 60-second scenario brief with five two-minute responses.
 
 ## Stack
 
-TypeScript · React · Expo Router · React Native Web · Zustand · Supabase Auth, PostgreSQL and Edge Functions · Vercel
+TypeScript · React · Expo Router · React Native Web · Zustand · Supabase Auth, PostgreSQL and Edge Functions · Cloudflare
 
 ## Run locally
 
@@ -54,7 +54,7 @@ npm run typecheck
 npm run build
 ```
 
-The [CI workflow](.github/workflows/ci.yml) adds browser, accessibility, CAPTCHA, and isolated SQL checks. Its synthetic Supabase configuration is for verification; a build made with those values cannot connect to a real backend. See [testing and safety](docs/DEVELOPMENT.md#testing) for reproducible browser commands and database-test boundaries.
+The [CI workflow](.github/workflows/ci.yml) adds browser, accessibility, CAPTCHA, and isolated SQL checks. Its synthetic Supabase configuration is for verification; the release build rejects those values. Use `npm run build:test` for browser fixtures. See [testing and safety](docs/DEVELOPMENT.md#testing) for reproducible browser commands and database-test boundaries.
 
 ## Code tour
 

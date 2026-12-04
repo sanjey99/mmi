@@ -98,8 +98,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     updateProfile: async (updates) => {
       const requestEpoch = authEpoch;
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || !isCurrentProfileRequest(requestEpoch, user.id)) return;
+      const { data: { user }, error: identityError } = await supabase.auth.getUser();
+      if (identityError || !user || !isCurrentProfileRequest(requestEpoch, user.id)) {
+        throw new Error('Could not verify the account for this update.');
+      }
       const { data, error } = await supabase
         .from('profiles')
         .update({ ...updates, updated_at: new Date().toISOString() })
@@ -107,9 +109,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
         .select('id, full_name, avatar_url, university_target, entry_year, daily_goal, streak_current, streak_longest, streak_last_date, onboarding_complete, is_admin, created_at, updated_at')
         .single();
       if (error) throw error;
-      if (data && isCurrentProfileRequest(requestEpoch, user.id)) {
-        set({ profile: data as Profile });
+      if (data?.id !== user.id || !isCurrentProfileRequest(requestEpoch, user.id)) {
+        throw new Error('Profile update could not be confirmed for this account.');
       }
+      set({ profile: data as Profile });
     },
   };
 });

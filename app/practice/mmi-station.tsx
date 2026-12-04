@@ -232,8 +232,6 @@ export default function CandidateMmiStationScreen() {
   const expiringPhaseRef = useRef<string | null>(null);
   const pendingResponseCompletionRef = useRef<PendingResponseCompletion | null>(null);
   const frozenResponseRef = useRef<string | null>(null);
-  const autoStartSpeechRef = useRef<string | null>(null);
-  const speechPreparedRef = useRef(false);
   const checkpointTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const checkpointInFlightRef = useRef<Promise<void> | null>(null);
   const checkpointQueuedRef = useRef(false);
@@ -299,7 +297,7 @@ export default function CandidateMmiStationScreen() {
   }, []);
 
   const acceptProjection = useCallback(
-    (nextProjection: CandidateMmiServerProjection, autoStartSpeech = false) => {
+    (nextProjection: CandidateMmiServerProjection) => {
       const previousIdentity = responseIdentity(projectionRef.current);
       const nextIdentity = responseIdentity(nextProjection);
       if (previousIdentity && previousIdentity !== nextIdentity)
@@ -320,12 +318,9 @@ export default function CandidateMmiStationScreen() {
         frozenResponseRef.current = null;
         setTranscript(restored);
         setSpeechStatus(speechPort().getCapability().supported ? 'idle' : 'unsupported');
-        autoStartSpeechRef.current =
-          autoStartSpeech && speechPreparedRef.current ? nextIdentity : null;
       } else {
         transcriptRef.current = null;
         setTranscript(null);
-        autoStartSpeechRef.current = null;
       }
     },
     [speechPort],
@@ -464,7 +459,7 @@ export default function CandidateMmiStationScreen() {
     openedSessionRef.current = sessionId;
     void runner().restore(sessionId)
       .then((nextProjection) => {
-        if (active) acceptProjection(nextProjection, false);
+        if (active) acceptProjection(nextProjection);
       })
       .catch(() => {
         if (!active) return;
@@ -484,13 +479,6 @@ export default function CandidateMmiStationScreen() {
     void tick;
     return secondsRemaining(anchorRef.current);
   }, [projection, tick]);
-
-  useEffect(() => {
-    const identity = responseIdentity(projection);
-    if (!identity || autoStartSpeechRef.current !== identity) return;
-    autoStartSpeechRef.current = null;
-    void beginSpeech();
-  }, [beginSpeech, projection]);
 
   useEffect(() => {
     if (checkpointTimerRef.current) clearTimeout(checkpointTimerRef.current);
@@ -531,7 +519,7 @@ export default function CandidateMmiStationScreen() {
     };
   }, [flushCheckpoint]);
 
-  const completeCurrentResponse = useCallback((submittedTranscript: string, action: 'submit' | 'skip' | 'timer') => {
+  const completeCurrentResponse = useCallback(async (submittedTranscript: string, action: 'submit' | 'skip' | 'timer') => {
     const currentProjection = projectionRef.current;
     if (currentProjection?.phase !== 'response') return;
     const key = phaseKey(currentProjection);
@@ -545,10 +533,17 @@ export default function CandidateMmiStationScreen() {
     setErrorMessage(null);
     setResponseAction(originalAction);
     const identity = responseIdentity(currentProjection)!;
+    if (checkpointTimerRef.current) clearTimeout(checkpointTimerRef.current);
+    if (originalAction === 'submit' && secondsRemaining(anchorRef.current) > 0) {
+      await speechPort().stopAndFlush({ responseIdentity: identity });
+    } else {
+      await speechPort().stop({ responseIdentity: identity });
+    }
     frozenResponseRef.current = identity;
     dispatchTranscript({ type: 'freeze', responseIdentity: identity });
-    if (checkpointTimerRef.current) clearTimeout(checkpointTimerRef.current);
-    void speechPort().stop({ responseIdentity: identity });
+    const transcriptForCompletion = originalAction === 'submit'
+      ? transcriptRef.current?.committedText ?? originalTranscript
+      : originalTranscript;
     let finalizationKey: string;
     try {
       finalizationKey = pending?.finalizationKey ?? finalizationKeyForResponse(
@@ -563,17 +558,17 @@ export default function CandidateMmiStationScreen() {
       setErrorMessage('This browser cannot create a secure response identity.');
       return;
     }
-    const pendingCompletion = pending ?? Object.freeze({ phaseKey: key, action: originalAction, transcript: originalTranscript, finalizationKey });
+    const pendingCompletion = pending ?? Object.freeze({ phaseKey: key, action: originalAction, transcript: transcriptForCompletion, finalizationKey });
     pendingResponseCompletionRef.current = pendingCompletion;
     const deadlineReached = secondsRemaining(anchorRef.current) === 0;
     const completion = originalAction === 'timer' || deadlineReached
       ? (checkpointInFlightRef.current ?? Promise.resolve())
           .then(() => runner().expireCurrentPhase(finalizationKey))
-      : runner().completeCurrentResponse({ transcript: originalTranscript, finalizationKey });
+      : runner().completeCurrentResponse({ transcript: pendingCompletion.transcript, finalizationKey });
     void completion
       .then((nextProjection) => {
         if (pendingResponseCompletionRef.current === pendingCompletion) pendingResponseCompletionRef.current = null;
-        acceptProjection(nextProjection, true);
+        acceptProjection(nextProjection);
       })
       .catch(() => {
         if (expiringPhaseRef.current === key) expiringPhaseRef.current = null;
@@ -596,7 +591,7 @@ export default function CandidateMmiStationScreen() {
     setAdvanceFailed(false);
     setErrorMessage(null);
     void runner().expireCurrentPhase('')
-      .then((nextProjection) => acceptProjection(nextProjection, true))
+      .then((nextProjection) => acceptProjection(nextProjection))
       .catch(() => {
         if (expiringPhaseRef.current === key) expiringPhaseRef.current = null;
         setAdvanceFailed(true);
@@ -696,11 +691,22 @@ export default function CandidateMmiStationScreen() {
     setTestingMicrophone(true);
     setErrorMessage(null);
     try {
-      const status = await speechPort().preflight({ onStatus: setPreflightStatus });
-      speechPreparedRef.current = status === 'listening';
+      await speechPort().preflight({ onStatus: setPreflightStatus });
     } finally {
       setTestingMicrophone(false);
     }
+  };
+
+  const cancelMicrophoneTest = () => {
+    void speechPort().abort();
+    setPreflightStatus('idle');
+  };
+
+  const pauseSpeech = async () => {
+    const identity = responseIdentity(projectionRef.current);
+    if (!identity) return;
+    await speechPort().stopAndFlush({ responseIdentity: identity });
+    setSpeechStatus('idle');
   };
 
   const startStation = async () => {
@@ -709,7 +715,7 @@ export default function CandidateMmiStationScreen() {
     try {
       const nextProjection = await runner().start(scope);
       openedSessionRef.current = nextProjection.sessionId;
-      acceptProjection(nextProjection, true);
+      acceptProjection(nextProjection);
       router.replace({
         pathname: '/practice/mmi-station' as never,
         params: { sessionId: nextProjection.sessionId },
@@ -780,7 +786,7 @@ export default function CandidateMmiStationScreen() {
           <Text style={styles.status}>
             {supported
               ? preflightStatus === 'listening'
-                ? 'Microphone ready. The station timer has not started.'
+                ? 'Microphone ready. Start the station when you are ready, then choose when to begin speaking.'
                 : speechStatusMessage(preflightStatus)
               : speechStatusMessage('unsupported')}
           </Text>
@@ -794,6 +800,14 @@ export default function CandidateMmiStationScreen() {
               variant="secondary"
               labelStyle={styles.actionLabel}
             />
+            {testingMicrophone ? (
+              <Button
+                label="Cancel microphone test"
+                onPress={cancelMicrophoneTest}
+                variant="secondary"
+                labelStyle={styles.actionLabel}
+              />
+            ) : null}
             <Button
               label={starting ? 'Starting station' : 'Start station'}
               onPress={() => void startStation()}
@@ -902,7 +916,7 @@ export default function CandidateMmiStationScreen() {
             <Text style={styles.label}>60-second brief</Text>
             <Text style={styles.reading}>{projection.scenarioText}</Text>
             <Text style={styles.status}>
-              Read only. Your microphone begins with response 1 if your setup test passed.
+              Read only. You can start the microphone when you are ready to answer.
             </Text>
           </View>
         ) : projection.phase === 'response' ? (
@@ -930,7 +944,16 @@ export default function CandidateMmiStationScreen() {
                   small
                   labelStyle={styles.actionLabel}
                 />
-              ) : null}
+              ) : (
+                <Button
+                  label="Pause microphone"
+                  onPress={() => void pauseSpeech()}
+                  disabled={transcript?.frozen}
+                  variant="secondary"
+                  small
+                  labelStyle={styles.actionLabel}
+                />
+              )}
               <TextInput
                 accessibilityLabel="Your response transcript"
                 style={styles.transcriptInput}
@@ -945,7 +968,7 @@ export default function CandidateMmiStationScreen() {
                   if (remaining <= 2) void flushCheckpoint();
                 }}
                 onBlur={() => void flushCheckpoint()}
-                editable={transcript?.frozen !== true && remaining > 0}
+                editable={transcript?.frozen !== true && remaining > 0 && responseAction === null}
                 placeholder="Speak, use your device dictation, or type your response here."
                 placeholderTextColor={colors.neutral[500]}
                 textAlignVertical="top"

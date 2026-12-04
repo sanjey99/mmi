@@ -26,6 +26,14 @@ CREATE TABLE public.mmi_ai_usage_events(lease_token uuid UNIQUE,user_id uuid REF
 CREATE TABLE cron.job(jobid bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,jobname text UNIQUE,schedule text,command text,active boolean DEFAULT true);
 CREATE FUNCTION cron.schedule(text,text,text) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO cron.job(jobname,schedule,command) VALUES($1,$2,$3) RETURNING jobid $$;
 CREATE FUNCTION public.catch_up_candidate_mmi_station_responses(uuid,timestamptz) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+CREATE TABLE public.app_config(key text PRIMARY KEY,value text,updated_at timestamptz DEFAULT clock_timestamp());
+CREATE TABLE public.mmi_admin_change_audit(id uuid PRIMARY KEY DEFAULT '00000000-0000-4000-8000-000000000099'::uuid,admin_user_id uuid,action text,target_type text,target_id text,metadata jsonb);
+CREATE FUNCTION public.require_mmi_admin() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT '00000000-0000-4000-8000-000000000001'::uuid $$;
+CREATE FUNCTION public.fail_candidate_mmi_response_scoring(uuid,uuid,uuid,text,jsonb) RETURNS void LANGUAGE sql AS $$ SELECT $$;
+CREATE FUNCTION public.get_mmi_operations_dashboard(p_testers_only boolean DEFAULT true) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+  WITH config AS MATERIALIZED (SELECT key,value FROM public.app_config WHERE key IN ('ai_api_key','ai_provider','ai_model','ai_input_rate_per_million','ai_cached_input_rate_per_million','ai_output_rate_per_million'))
+  SELECT jsonb_build_object('isConfigured',COALESCE((SELECT NULLIF(btrim(value),'') IS NOT NULL FROM config WHERE key='ai_api_key'),false) AND COALESCE((SELECT NULLIF(value,'') FROM config WHERE key='ai_provider'),'anthropic') IN ('anthropic','openai','openai_compatible') AND btrim(COALESCE((SELECT NULLIF(value,'') FROM config WHERE key='ai_model'),'claude-3-5-haiku-20241022'))<>'' AND (SELECT count(*)=3 AND COALESCE(bool_and(CASE WHEN value ~ '^(0|[1-9][0-9]{0,7})([.][0-9]{1,6})?$' THEN value::numeric BETWEEN 0 AND 99999999.999999 ELSE false END),false) FROM config WHERE key IN ('ai_input_rate_per_million','ai_cached_input_rate_per_million','ai_output_rate_per_million')));
+$$;
 REVOKE ALL ON ALL TABLES IN SCHEMA public,cron FROM PUBLIC,anon,authenticated,service_role;
 INSERT INTO public.profiles SELECT ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid FROM generate_series(1,4) n;
 CREATE FUNCTION pg_temp.seed_station(p_user integer,p_number integer) RETURNS void LANGUAGE plpgsql AS $$
@@ -38,14 +46,25 @@ BEGIN
   END LOOP;
 END; $$;
 SELECT pg_temp.seed_station(1,1),pg_temp.seed_station(1,2),pg_temp.seed_station(1,3),pg_temp.seed_station(2,4),pg_temp.seed_station(3,5);
+SELECT pg_temp.seed_station(3,7);
 SELECT pg_temp.seed_station(1,n) FROM generate_series(100,105) n;
 -- An older metered/attempt lease overlaps and must seed once, not twice.
 INSERT INTO public.mmi_ai_usage_events VALUES('90000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000051',clock_timestamp()-interval '10 minutes',0.1);
 INSERT INTO public.mmi_paid_scoring_claim_attempts SELECT lease_token,user_id,response_id,created_at FROM public.mmi_ai_usage_events;
 \i :baseline_claim
 \ir ../../supabase/migrations/20261020001000_public_scoring_allowances.sql
+INSERT INTO public.app_config(key,value) VALUES('ai_model','claude-3-5-haiku-20241022'),('ai_api_key','synthetic-key'),('ai_input_rate_per_million','1'),('ai_cached_input_rate_per_million','0'),('ai_output_rate_per_million','2');
+\ir ../../supabase/migrations/20261204001000_scoring_configuration_hardening.sql
 SET request.jwt.claim.role='service_role';
 DO $$ BEGIN
+  ASSERT (SELECT value='claude-haiku-4-5-20251001' FROM public.app_config WHERE key='ai_model');
+  ASSERT (public.get_mmi_operations_dashboard()->>'isConfigured')::boolean;
+  UPDATE public.app_config SET value='claude-3-5-haiku-20241022' WHERE key='ai_model';
+  ASSERT NOT (public.get_mmi_operations_dashboard()->>'isConfigured')::boolean, 'retired model reported healthy';
+  UPDATE public.app_config SET value='claude-haiku-4-5-20251001' WHERE key='ai_model';
+  BEGIN PERFORM public.save_admin_ai_config('anthropic','claude-3-5-haiku-20241022',NULL,1,0,2); RAISE EXCEPTION 'retired model accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.save_admin_ai_config('anthropic','supported-model',NULL,1,0,-1); RAISE EXCEPTION 'invalid price accepted'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  PERFORM public.save_admin_ai_config('anthropic','supported-model',NULL,1,0,2);
   ASSERT (SELECT attempt_count FROM public.mmi_public_scoring_daily_totals WHERE utc_day=(clock_timestamp() AT TIME ZONE 'UTC')::date)=1;
   ASSERT (SELECT response_count FROM public.mmi_public_scoring_account_days WHERE user_id='00000000-0000-4000-8000-000000000003')=1;
   ASSERT (SELECT scoring_paused=false AND responses_per_account_day=10 AND attempts_per_account_day=20 AND claims_per_day=100 AND concurrent_claims=10 AND daily_known_cost_limit_usd IS NULL FROM public.mmi_public_scoring_limits);
@@ -56,6 +75,12 @@ $$;
 CREATE FUNCTION pg_temp.release(p_station integer,p_order integer) RETURNS void LANGUAGE plpgsql AS $$ BEGIN
  UPDATE public.candidate_mmi_response_scoring_claims SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE response_id=('20000000-0000-4000-8000-'||lpad((p_station*10+p_order)::text,12,'0'))::uuid;
  UPDATE public.candidate_mmi_station_responses SET scoring_status='failed' WHERE session_id=('10000000-0000-4000-8000-'||lpad(p_station::text,12,'0'))::uuid AND prompt_order=p_order;
+END; $$;
+-- Configuration preflight is status-only: it cannot admit or charge work.
+DO $$ DECLARE before_global integer; BEGIN
+  SELECT attempt_count INTO before_global FROM public.mmi_public_scoring_daily_totals WHERE utc_day=(clock_timestamp() AT TIME ZONE 'UTC')::date;
+  ASSERT public.get_candidate_mmi_response_scoring_status('00000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000007',1::smallint)->>'status'='ready';
+  ASSERT (SELECT attempt_count FROM public.mmi_public_scoring_daily_totals WHERE utc_day=(clock_timestamp() AT TIME ZONE 'UTC')::date)=before_global;
 END; $$;
 DO $$ DECLARE result_ jsonb; lease_ integer:=10; BEGIN
   FOR station_ IN 1..2 LOOP FOR order_ IN 1..5 LOOP

@@ -21,6 +21,14 @@ describe('createAdminAiConfigResponse', () => {
       isConfigured: true,
     });
   });
+
+  it('uses the supported current scoring model when the model setting is absent', () => {
+    expect(createAdminAiConfigResponse({ ai_api_key: 'configured-test-key' })).toMatchObject({
+      provider: 'anthropic',
+      model: 'claude-haiku-4-5-20251001',
+      isConfigured: true,
+    });
+  });
 });
 
 describe('validateKeyReplacement', () => {
