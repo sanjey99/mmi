@@ -201,6 +201,8 @@ export default function ProfileScreen() {
           </>
         )}
 
+        <Button label="Plans and billing" variant="secondary" onPress={() => router.push('/plans')} style={{ marginTop: 24 }} />
+
         {/* Sign out */}
         <Button
           label="Sign out"

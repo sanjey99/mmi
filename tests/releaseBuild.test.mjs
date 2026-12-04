@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { compilePublicConfig, verifyBundle } from '../scripts/web-release-config.mjs';
+
+test('direct-upload assets serve account links and station routes on a fresh navigation', async () => {
+  const { writeRouteShells } = await import('../scripts/web-route-shells.mjs');
+  const dir = await mkdtemp(join(tmpdir(), 'mmi-route-shells-'));
+  try {
+    await writeRouteShells('app', dir, '<html>verified entry</html>');
+    for (const path of ['signup', 'auth/callback', 'set-password', 'practice/mmi-station', 'admin', 'plans']) {
+      assert.equal(await readFile(join(dir, path + '.html'), 'utf8'), '<html>verified entry</html>');
+    }
+    for (const path of ['_layout', '(auth)/login', '_expo', 'index']) {
+      await assert.rejects(readFile(join(dir, path + '.html')), { code: 'ENOENT' });
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 const testEnv = {
   EXPO_PUBLIC_SUPABASE_URL: 'https://e2e.supabase.co',

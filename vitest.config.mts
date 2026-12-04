@@ -7,6 +7,7 @@ export default defineConfig({
       'tests/runtimeReporter.test.ts',
       'tests/operationsHealth.test.ts',
       'tests/aiConfig.test.ts',
+      'tests/billingClient.test.ts',
       'tests/aiProviderSecurity.test.ts',
       'tests/aiKeyWriteOnlyPolicy.test.ts',
       'tests/manageAiKeyHandler.test.ts',
