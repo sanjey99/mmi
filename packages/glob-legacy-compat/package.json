@@ -1,5 +1,5 @@
 {
-  "name": "glob",
+  "name": "@interview-station/glob-legacy-compat",
   "version": "7.2.4",
   "private": true,
   "description": "CommonJS compatibility adapter for legacy glob 7 consumers",
