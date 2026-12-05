@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit && npm run typecheck:edge-handler",
     "typecheck:edge-handler": "tsc -p tsconfig.edge-handler.json",
     "test": "npm run test:node && npm run test:vitest",
-    "test:node": "node --test tests/mmi*.test.ts tests/releaseBuild.test.mjs",
+    "test:node": "node --test tests/mmi*.test.ts tests/releaseBuild.test.mjs tests/globLegacyCompat.test.mjs",
     "test:vitest": "vitest run",
     "test:integration:mutating": "node scripts/run-mutating-integration-tests.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80 tests/mmi*.test.ts && vitest run --coverage",
@@ -50,7 +50,8 @@
     "react-native-web": "^0.21.0",
     "react-native-worklets": "0.7.4",
     "zustand": "^5.0.2",
-    "decode-uri-component": "file:packages/url-decoder-cjs"
+    "decode-uri-component": "file:packages/url-decoder-cjs",
+    "glob": "file:packages/glob-legacy-compat"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
@@ -67,6 +68,7 @@
     "query-string": {
       "decode-uri-component": "$decode-uri-component"
     },
+    "glob@^7.0.0": "$glob",
     "glob@^13.0.0": "14.0.7",
     "minimatch@^10.2.2": "11.0.10",
     "zod@^3.25.76": "4.6.7"

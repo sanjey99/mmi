@@ -97,14 +97,14 @@ export function hasCallbackProtections(headers) {
     && headers['content-security-policy']?.split(';').some(value => value.trim() === "frame-ancestors 'none'") === true;
 }
 
-export function loginSubmitReadyForProbe(enabled, captchaGroupVisible, blockedCaptchaScript) {
-  return enabled || (captchaGroupVisible && blockedCaptchaScript);
+export function loginSubmitReadyForProbe(enabled, blockedCaptchaScript, retryVisible) {
+  return enabled || (blockedCaptchaScript && retryVisible);
 }
 
 export async function checkPublicLogin() {
   let browser;
   try {
-    const { chromium } = await import('@playwright/test');
+    const { chromium, expect } = await import('@playwright/test');
     // Do not pass the backend monitor credential into the browser process.
     const browserEnvironment = Object.fromEntries(Object.entries(process.env)
       .filter(([key]) => key !== 'MMI_MONITOR_TOKEN'));
@@ -131,13 +131,17 @@ export async function checkPublicLogin() {
       page.getByLabel('Password', { exact: true }).waitFor({ state: 'visible' }),
       signInButton.waitFor({ state: 'visible' }),
     ]);
-    const captchaGroupVisible = await page.getByRole('group', { name: 'Security check', exact: true }).isVisible();
-    if (captchaGroupVisible) await page.getByRole('button', { name: 'Retry security check' }).waitFor({ state: 'visible' });
+    const retry = page.getByRole('button', { name: 'Retry security check' });
+    await Promise.any([
+      retry.waitFor({ state: 'visible', timeout: 16_000 }),
+      expect(signInButton).toBeEnabled({ timeout: 16_000 }),
+    ]);
+    const retryVisible = await retry.isVisible();
     const location = new URL(page.url());
     if (location.origin !== appOrigin || location.pathname !== '/login' || location.search || location.hash
       || !await page.getByLabel('Email address', { exact: true }).isEditable()
       || !await page.getByLabel('Password', { exact: true }).isEditable()
-      || !loginSubmitReadyForProbe(await signInButton.isEnabled(), captchaGroupVisible, blockedCaptchaScript)) {
+      || !loginSubmitReadyForProbe(await signInButton.isEnabled(), blockedCaptchaScript, retryVisible)) {
       return ['PUBLIC_LOGIN_UI_FAILED'];
     }
     return [];

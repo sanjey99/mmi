@@ -1,0 +1,12 @@
+{
+  "name": "@interview-station/glob-legacy-compat",
+  "version": "7.2.4",
+  "private": true,
+  "description": "CommonJS compatibility adapter for legacy glob 7 consumers",
+  "main": "index.cjs",
+  "exports": "./index.cjs",
+  "license": "BlueOak-1.0.0",
+  "dependencies": {
+    "patched-glob": "npm:glob@14.0.7"
+  }
+}

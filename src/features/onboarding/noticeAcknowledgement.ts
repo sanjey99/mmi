@@ -1,4 +1,4 @@
-export const PRIVACY_NOTICE_VERSION = '2026-12-04.1';
+export const PRIVACY_NOTICE_VERSION = '2026-12-05.1';
 
 const UNIVERSITY_TARGETS = new Set([
   'oxford', 'cambridge', 'ucl', 'imperial', "king's", 'edinburgh',
