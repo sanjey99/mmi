@@ -29,3 +29,7 @@ verify_jwt = true
 # It returns only four health states, never the administrator analytics payload.
 [functions.operations-health]
 verify_jwt = false
+
+# The scheduled dispatcher authenticates with its own scoped token.
+[functions.mmi-waitlist-dispatch]
+verify_jwt = false
