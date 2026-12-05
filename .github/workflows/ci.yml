@@ -66,6 +66,11 @@ jobs:
         env:
           PG_BIN: /usr/lib/postgresql/16/bin
 
+      - name: Verify billing seats and scoring capacity in private PostgreSQL clusters
+        run: node scripts/test-launch-capacity-local.mjs
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+
       - name: Verify own-account MMI activity in a private PostgreSQL cluster
         run: node scripts/test-candidate-mmi-activity-sql.mjs
         env:
