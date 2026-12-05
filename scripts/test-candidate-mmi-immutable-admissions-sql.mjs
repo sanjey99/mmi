@@ -125,6 +125,8 @@ GRANT EXECUTE ON FUNCTION public.abandon_candidate_mmi_station_session(uuid) TO 
   results = await Promise.all([34, 35].flatMap(n => Array.from({ length: 6 }, () => contender(n))));
   if (results.filter(Boolean).length !== 10 || await ownerQuery(`SELECT count(*) FROM public.candidate_mmi_station_sessions WHERE user_id='${syntheticId(34)}'`) !== '5' || await ownerQuery(`SELECT count(*) FROM public.candidate_mmi_station_sessions WHERE user_id='${syntheticId(35)}'`) !== '5') throw new Error('Concurrent account isolation failed.');
   console.log('Concurrent immutable account proof passed: five admissions each, no global cap.');
+  await execute(binaries.psql, [...arguments_, '-v', 'ON_ERROR_STOP=1', '-f', 'tests/sql/candidate_mmi_notice_publication.local.sql'], { cwd: root, env: environment, timeout: 30_000 });
+  console.log('Notice publication preserved historical sessions and required a new acknowledgement.');
 } catch (error) {
   failure = true;
   console.error('Candidate MMI immutable admissions SQL proof failed.');

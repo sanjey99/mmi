@@ -1,3 +1,4 @@
+import { PRIVACY_NOTICE_VERSION } from '../src/features/onboarding/noticeAcknowledgement';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { scoringAllowanceFixture } from '../tests/fixtures/scoringAllowance';
@@ -269,7 +270,7 @@ async function installSupabaseMocks(page: Page) {
       return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155 });
     }
     if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') {
-      return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
+      return json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION });
     }
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return json(scoringAllowanceFixture());
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_activity_summary') return json({

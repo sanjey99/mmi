@@ -112,10 +112,10 @@ test('the public callback requires effective no-store, no-referrer and anti-fram
   for (const key of Object.keys(headers)) assert.equal(hasCallbackProtections({ ...headers, [key]: '' }), false);
 });
 
-test('login probe accepts a disabled submit only when the isolated probe blocked its CAPTCHA script', async () => {
+test('login probe accepts a disabled submit only when its visible retry control follows an isolated CAPTCHA block', async () => {
   const { loginSubmitReadyForProbe } = await import('../scripts/check-operations.mjs');
   assert.equal(loginSubmitReadyForProbe(false, true, true), true);
-  assert.equal(loginSubmitReadyForProbe(false, false, true), false);
   assert.equal(loginSubmitReadyForProbe(false, true, false), false);
+  assert.equal(loginSubmitReadyForProbe(false, false, true), false);
   assert.equal(loginSubmitReadyForProbe(true, false, false), true);
 });

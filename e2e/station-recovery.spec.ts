@@ -1,3 +1,4 @@
+import { PRIVACY_NOTICE_VERSION } from '../src/features/onboarding/noticeAcknowledgement';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { scoringAllowanceFixture } from '../tests/fixtures/scoringAllowance';
 
@@ -53,7 +54,7 @@ async function installMocks(page: Page, respond?: (path: string, body: Record<st
     if (path === '/auth/v1/user') return json(storedAccount);
     if (path === '/auth/v1/logout') return json({});
     if (path === '/rest/v1/profiles') return json(profile);
-    if (path.endsWith('/get_candidate_onboarding_notice_status')) return json({ acknowledgementRequired: false, noticeVersion: '2026-12-04.1' });
+    if (path.endsWith('/get_candidate_onboarding_notice_status')) return json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION });
     if (path.endsWith('/get_candidate_mmi_activity_summary')) return json(activity);
     if (path.endsWith('/get_candidate_mmi_scoring_allowance')) return json(scoringAllowanceFixture());
     if (path.endsWith('/get_candidate_mmi_practice_options')) return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5 });

@@ -1,3 +1,4 @@
+import { PRIVACY_NOTICE_VERSION } from '../src/features/onboarding/noticeAcknowledgement';
 import { expect, test, type Page } from '@playwright/test';
 import { scoringAllowanceFixture } from '../tests/fixtures/scoringAllowance';
 
@@ -103,11 +104,11 @@ async function installAuthMocks(page: Page, options: Readonly<{
       return json(profile);
     }
     if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') {
-      return json({ acknowledgementRequired, noticeVersion: '2026-12-04.1' });
+      return json({ acknowledgementRequired, noticeVersion: PRIVACY_NOTICE_VERSION });
     }
     if (url.pathname === '/rest/v1/rpc/complete_candidate_onboarding') {
       const details = body as { p_university_target?: string; p_entry_year?: number; p_privacy_notice_version?: string };
-      if (details.p_privacy_notice_version !== '2026-12-04.1') return json({ message: 'candidate_privacy_notice_version_not_current' }, 400);
+      if (details.p_privacy_notice_version !== PRIVACY_NOTICE_VERSION) return json({ message: 'candidate_privacy_notice_version_not_current' }, 400);
       profile = {
         ...profile,
         university_target: details.p_university_target ?? profile.university_target,

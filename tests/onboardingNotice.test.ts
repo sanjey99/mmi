@@ -19,7 +19,10 @@ describe('candidate onboarding notice acknowledgement', () => {
 
   it('keeps the database notice snapshot aligned with every visible privacy section string', () => {
     const privacyScreen = readFileSync(resolve(process.cwd(), 'app/privacy.tsx'), 'utf8');
-    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261204000000_candidate_mmi_notice_acknowledgement.sql'), 'utf8');
+    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261205000000_public_scoring_provider_notice.sql'), 'utf8');
+    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-05.1');
+    expect(privacyScreen).toContain('OpenAI');
+    expect(privacyScreen).toContain('Singapore');
     const sections = privacyScreen.slice(privacyScreen.indexOf('const SECTIONS:'), privacyScreen.indexOf('export default'));
     const visibleStrings = [...sections.matchAll(/'((?:\\'|[^'])*)'/g)]
       .map(match => match[1].replaceAll("\\'", "'"));
