@@ -19,13 +19,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('budgeted Luna scoring', () => {
+describe('budgeted OpenAI rubric scoring', () => {
   const config = { provider: 'openai', model: 'gpt-6-luna', apiKey: 'test', baseUrl: null };
   const request = {
     systemPrompt: 'Grade the rubric.', userContent: 'full', maxTokens: 500,
     responseSchema: { type: 'object' },
-    lunaEvidenceIds: ['E1', 'E3'],
-    lunaFallbacks: [{ userContent: 'short', responseSchema: { type: 'object' }, lunaEvidenceIds: ['E1'] }],
+    rubricEvidenceIds: ['E1', 'E3'],
+    rubricFallbacks: [{ userContent: 'short', responseSchema: { type: 'object' }, rubricEvidenceIds: ['E1'] }],
   };
   const generation = {
     status: 'completed', service_tier: 'default',
@@ -42,7 +42,7 @@ describe('budgeted Luna scoring', () => {
 
     await expect(callConfiguredProvider(config, request)).resolves.toEqual({
       content: '{}', usage: { inputTokens: 1_313, cachedInputTokens: 7, outputTokens: 500 },
-      lunaEvidenceIds: ['E1'],
+      rubricEvidenceIds: ['E1'],
     });
     expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
       'https://api.openai.com/v1/responses/input_tokens', 'https://api.openai.com/v1/responses/input_tokens',
@@ -75,6 +75,24 @@ describe('budgeted Luna scoring', () => {
     await expect(callConfiguredProvider(config, request)).rejects.toMatchObject({ stage: 'response_shape',
       usage: { inputTokens: expect.any(Number), outputTokens: expect.any(Number) } });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('budgets GPT-4o mini at 1,150 billed input and 400 output without Luna-specific parameters', async () => {
+    const fetchSpy = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ input_tokens: 1_147 }))
+      .mockResolvedValueOnce(Response.json({ input_tokens: 1_146 }))
+      .mockResolvedValueOnce(Response.json({ ...generation, usage: { input_tokens: 1_150, output_tokens: 400 } }));
+    vi.stubGlobal('fetch', fetchSpy);
+    await expect(callConfiguredProvider({ ...config, model: 'gpt-4o-mini' }, {
+      systemPrompt: request.systemPrompt, userContent: request.userContent, maxTokens: 400,
+      responseSchema: request.responseSchema, rubricEvidenceIds: ['E1', 'E3'],
+      rubricFallbacks: [{ userContent: 'short', responseSchema: { type: 'object' }, rubricEvidenceIds: ['E1'] }],
+    })).resolves.toMatchObject({ rubricEvidenceIds: ['E1'], usage: { inputTokens: 1_150, outputTokens: 400 } });
+    const counted = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(counted).toMatchObject({ model: 'gpt-4o-mini', input: 'short' });
+    expect(counted).not.toHaveProperty('reasoning');
+    expect(JSON.parse(String(fetchSpy.mock.calls[2][1]?.body))).toEqual({ ...counted,
+      max_output_tokens: 400, service_tier: 'default', store: false, temperature: 0.3 });
   });
 });
 

@@ -66,13 +66,30 @@ function scoringRequest(body = JSON.stringify({ sessionId, promptOrder: 2 })): R
 }
 
 describe('candidate MMI rubric scoring handler', () => {
+  it('applies the paid scoring budget to the public GPT-4o mini model and records its own rates', async () => {
+    const config = { ...openAiProviderConfig, inputRatePerMillion: 0.15, cachedInputRatePerMillion: 0.075, outputRatePerMillion: 0.6 };
+    const repo = repository({ loadProviderConfig: async () => ({ config }) });
+    const callProvider = vi.fn(async (_config: AiConfig, _request: AiProviderRequest) => ({
+      content: JSON.stringify(providerAssessment), usage: { inputTokens: 1_150, cachedInputTokens: 0, outputTokens: 400 },
+      rubricEvidenceIds: ['E1'],
+    }));
+    const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
+    expect(response.status).toBe(200);
+    expect(callProvider.mock.calls[0][0].model).toBe('gpt-4o-mini');
+    const request = callProvider.mock.calls[0][1];
+    expect(request).toMatchObject({ maxTokens: 400, rubricEvidenceIds: ['E1'] });
+    expect(JSON.parse(request.userContent)).not.toHaveProperty('candidateAnswer');
+    expect(repo.complete).toHaveBeenCalledWith(expect.objectContaining({ p_usage: expect.objectContaining({
+      inputRatePerMillion: 0.15, outputRatePerMillion: 0.6, estimatedCost: '0.00041250',
+    }) }));
+  });
   it('sends a short Luna transcript once and accounts conservatively for cache writes', async () => {
     const config = { ...openAiProviderConfig, model: 'gpt-6-luna', inputRatePerMillion: 0.1,
       cachedInputRatePerMillion: 0.01, outputRatePerMillion: 0.5 };
     const repo = repository({ loadProviderConfig: async () => ({ config }) });
     const callProvider = vi.fn(async (_config: AiConfig, _request: AiProviderRequest) => ({
       content: JSON.stringify(providerAssessment), usage: { inputTokens: 100, cachedInputTokens: 20, outputTokens: 10 },
-      lunaEvidenceIds: ['E1'],
+      rubricEvidenceIds: ['E1'],
     }));
     const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
     expect(response.status).toBe(200);
@@ -80,7 +97,7 @@ describe('candidate MMI rubric scoring handler', () => {
     const sent = JSON.parse(request.userContent);
     expect(sent.candidateAnswer).toBeUndefined();
     expect(sent.evidenceExcerpts).toEqual([{ evidenceId: 'E1', text: transcript }]);
-    expect(request).toMatchObject({ maxTokens: 500, lunaEvidenceIds: ['E1'], lunaFallbacks: [] });
+    expect(request).toMatchObject({ maxTokens: 500, rubricEvidenceIds: ['E1'], rubricFallbacks: [] });
     expect(repo.complete).toHaveBeenCalledWith(expect.objectContaining({ p_usage: expect.objectContaining({
       inputRatePerMillion: 0.125, estimatedCost: '0.00001770',
     }) }));
@@ -94,13 +111,13 @@ describe('candidate MMI rubric scoring handler', () => {
     const callProvider = vi.fn(async (_config: AiConfig, _request: AiProviderRequest) => ({
       content: JSON.stringify({ decisions: providerAssessment.decisions.map((item, index) =>
         index === 0 ? { ...item, evidenceId: 'E2' } : item) }),
-      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 50 }, lunaEvidenceIds: ['E1'],
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 50 }, rubricEvidenceIds: ['E1'],
     }));
     const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
     expect(await response.json()).toEqual({ code: 'invalid_provider_response' });
     const request = callProvider.mock.calls[0][1];
     expect(JSON.parse(request.userContent).evidenceExcerpts[1].text).toContain('last point');
-    expect(request.lunaFallbacks?.[0]?.lunaEvidenceIds).toEqual(['E1']);
+    expect(request.rubricFallbacks?.[0]?.rubricEvidenceIds).toEqual(['E1']);
     expect(repo.complete).not.toHaveBeenCalled();
   });
   it('sends only current scenario, question, rubric, and answer then atomically persists app-owned assessment and USD usage', async () => {
@@ -339,6 +356,7 @@ describe('candidate MMI rubric scoring handler', () => {
   });
 
   it.each([
+    { ...openAiProviderConfig, inputRatePerMillion: 0.16, cachedInputRatePerMillion: 0.075, outputRatePerMillion: 0.6 },
     { ...providerConfig, inputRatePerMillion: 0 },
     { ...providerConfig, model: 'claude-3-5-haiku-20241022' },
     { ...providerConfig, provider: 'openai_compatible', baseUrl: null },
