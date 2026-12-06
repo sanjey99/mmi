@@ -33,3 +33,8 @@ verify_jwt = false
 # The scheduled dispatcher authenticates with its own scoped token.
 [functions.mmi-waitlist-dispatch]
 verify_jwt = false
+
+# The billing function authenticates candidates and verifies Stripe webhook signatures.
+[functions.mmi-billing]
+entrypoint = './functions/mmi-billing/index.js'
+verify_jwt = false

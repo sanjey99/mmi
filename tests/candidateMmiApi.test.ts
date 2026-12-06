@@ -195,6 +195,13 @@ describe('candidate MMI API transcript boundary', () => {
     });
   });
 
+  it('distinguishes a required subscription from other access denials when starting practice', async () => {
+    const api = createCandidateMmiApi(rpcClient([{
+      data: null, error: { code: '42501', message: 'candidate_mmi_subscription_required' },
+    }]));
+    await expect(api.start('all')).rejects.toMatchObject({ kind: 'subscription_required' });
+  });
+
   it('uses a scoped start without changing the existing session lifecycle calls', async () => {
     const client = rpcClient([{ data: scenarioProjection, error: null }]);
     await expect(createCandidateMmiApi(client).start('target')).resolves.toEqual(scenarioProjection);
