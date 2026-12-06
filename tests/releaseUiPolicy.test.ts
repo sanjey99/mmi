@@ -10,6 +10,7 @@ describe('final release UI policy', () => {
     const plans = read('app/plans.tsx');
 
     expect(terms).toContain('Dharun Thambiayah');
+    expect(terms).toContain('221 Exeter Road, HA2 9PF');
     expect(terms).toContain('Cancel your subscription');
     expect(terms).toContain('14 days');
     expect(terms).not.toContain('legal operating person or company has not yet been finalized');
