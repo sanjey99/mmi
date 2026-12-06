@@ -6,7 +6,7 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'Beta terms',
     paragraphs: [
       'These terms cover Interview Station, an English-language interview-practice service for university applicants, including pre-university students under 18. You may join through an invitation or public registration when it is available. Ask a parent, teacher, or trusted adult if anything is unclear.',
-      'Dharun Thambiayah is the seller of Interview Station subscriptions. For subscription questions, complaints, account help, or privacy requests, contact interviewstation.admin@gmail.com. The Privacy Notice explains how the service uses your information.',
+      'Dharun Thambiayah is the seller of Interview Station subscriptions. The business address is 221 Exeter Road, HA2 9PF, United Kingdom. For subscription questions, complaints, account help, or privacy requests, contact interviewstation.admin@gmail.com. The Privacy Notice explains how the service uses your information.',
     ],
   },
   {
@@ -77,7 +77,7 @@ export default function TermsScreen() {
     <LegalDocument
       code="TERMS / 02"
       title="Terms of use"
-      effectiveDate="6 December 2026"
+      effectiveDate="7 December 2026"
       sections={SECTIONS}
     />
   );
