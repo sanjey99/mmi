@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit && npm run typecheck:edge-handler",
     "typecheck:edge-handler": "tsc -p tsconfig.edge-handler.json",
     "test": "npm run test:node && npm run test:vitest",
-    "test:node": "node --test tests/mmi*.test.ts tests/releaseBuild.test.mjs tests/globLegacyCompat.test.mjs",
+    "test:node": "node --test tests/mmi*.test.ts tests/releaseBuild.test.mjs tests/globLegacyCompat.test.mjs tests/stagingScoringLoad.test.mjs",
     "test:vitest": "vitest run",
     "test:integration:mutating": "node scripts/run-mutating-integration-tests.mjs",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80 tests/mmi*.test.ts && vitest run --coverage",
