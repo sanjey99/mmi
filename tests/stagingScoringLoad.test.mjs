@@ -16,8 +16,9 @@ const modelConfig = {
 function makeFixture({ failScore = false, failProvisioning = false, model = modelConfig.ai_model } = {}) {
   const users = new Map();
   const removed = new Set();
-  const checkpoints = new Set();
-  const finalized = new Set();
+  const onboarded = new Set();
+  const checkpoints = new Map();
+  const finalized = new Map();
   const scoringUsers = new Set();
   const headers = [];
   let releaseScores;
@@ -54,23 +55,37 @@ function makeFixture({ failScore = false, failProvisioning = false, model = mode
       assert.equal(init.headers.apikey, publicKey);
       return Response.json({ access_token: body.token_hash, user: { id: body.token_hash } });
     }
+    if (path.endsWith('/complete_candidate_onboarding')) {
+      assert.deepEqual(body, {
+        p_university_target: 'other', p_entry_year: 2027, p_privacy_notice_version: '2026-12-05.1',
+      });
+      onboarded.add(token);
+      return Response.json({ acknowledged: true });
+    }
     if (path.endsWith('/start_candidate_mmi_station_session')) {
+      assert.ok(onboarded.has(token));
       return Response.json({ sessionId: token, phase: 'scenario', phaseEndsAt: '2026-12-05T12:00:59Z', serverNow: '2026-12-05T12:00:00Z' });
     }
-    if (path.endsWith('/get_candidate_mmi_station_session')) return Response.json({ sessionId: token, phase: 'response', promptOrder: 1 });
+    if (path.endsWith('/get_candidate_mmi_station_session')) {
+      const promptOrder = (finalized.get(token) ?? 0) + 1;
+      return Response.json({ sessionId: token, phase: promptOrder > 5 ? 'completed' : 'response', promptOrder });
+    }
     if (path.endsWith('/checkpoint_candidate_mmi_station_response')) {
       assert.equal(body.p_session_id, token);
-      assert.equal(body.p_prompt_order, 1);
-      checkpoints.add(token);
+      assert.equal(body.p_prompt_order, (finalized.get(token) ?? 0) + 1);
+      assert.equal(body.p_transcript.length > 0, body.p_prompt_order === 1);
+      checkpoints.set(token, body.p_prompt_order);
       return Response.json({});
     }
     if (path.endsWith('/finalize_candidate_mmi_station_response')) {
-      assert.ok(checkpoints.has(token));
-      finalized.add(token);
-      return Response.json({ responseState: 'response', scoringStatus: 'pending' });
+      assert.equal(checkpoints.get(token), body.p_prompt_order);
+      finalized.set(token, body.p_prompt_order);
+      return Response.json(body.p_prompt_order === 1
+        ? { responseState: 'response', scoringStatus: 'pending' }
+        : { responseState: 'no_response' });
     }
     if (path === '/functions/v1/score-candidate-mmi-response') {
-      assert.ok(finalized.has(token));
+      assert.equal(finalized.get(token), 5);
       assert.deepEqual(body, { sessionId: token, promptOrder: 1 });
       scoringUsers.add(token);
       if (scoringUsers.size === 10) releaseScores();
@@ -86,7 +101,7 @@ function makeFixture({ failScore = false, failProvisioning = false, model = mode
     assert.fail(`Unexpected endpoint ${path}`);
   };
   const run = createStagingScoringLoad({ url: staging, serviceKey, publicKey, fetchImpl, wait: async () => {} });
-  return { run, users, removed, scoringUsers, headers };
+  return { run, users, removed, onboarded, scoringUsers, headers };
 }
 
 test('rejects the production project and non-service callers without network requests', async () => {
@@ -105,6 +120,7 @@ test('creates 50 confirmed Auth fixtures, scores ten simultaneously and cleans u
   assert.equal(result.status, 200);
   assert.equal(fixture.users.size, 50);
   assert.equal(fixture.scoringUsers.size, 10);
+  assert.equal(fixture.onboarded.size, 10);
   assert.equal(fixture.removed.size, 50);
   assert.equal(summary.scored, 10);
   assert.equal(summary.usage.totalCostUsd, 0.0035);

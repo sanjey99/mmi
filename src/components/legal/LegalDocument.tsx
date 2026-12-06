@@ -15,7 +15,7 @@ interface LegalDocumentProps {
   code: string;
   title: string;
   effectiveDate: string;
-  reviewNotice: string;
+  reviewNotice?: string;
   sections: readonly LegalSection[];
 }
 
@@ -45,10 +45,12 @@ export function LegalDocument({
         <Text style={styles.eyebrow}>INTERVIEW STATION · BETA</Text>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.effective}>EFFECTIVE {effectiveDate.toUpperCase()}</Text>
-        <View style={styles.reviewNotice}>
-          <Text style={styles.reviewLabel}>REVIEW STATUS</Text>
-          <Text style={styles.reviewText}>{reviewNotice}</Text>
-        </View>
+        {reviewNotice ? (
+          <View style={styles.reviewNotice}>
+            <Text style={styles.reviewLabel}>REVIEW STATUS</Text>
+            <Text style={styles.reviewText}>{reviewNotice}</Text>
+          </View>
+        ) : null}
 
         {sections.map((section, index) => (
           <View key={section.title} style={styles.section}>

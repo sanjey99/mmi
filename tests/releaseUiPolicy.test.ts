@@ -5,6 +5,19 @@ import { describe, expect, it } from 'vitest';
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
 describe('final release UI policy', () => {
+  it('identifies the confirmed seller and explains the recurring charge before Stripe checkout', () => {
+    const terms = read('app/terms.tsx');
+    const plans = read('app/plans.tsx');
+
+    expect(terms).toContain('Dharun Thambiayah');
+    expect(terms).toContain('Cancel your subscription');
+    expect(terms).toContain('14 days');
+    expect(terms).not.toContain('legal operating person or company has not yet been finalized');
+    expect(plans).toContain('renews monthly');
+    expect(plans).toContain('before the trial ends');
+    expect(plans).toContain('href="/terms"');
+  });
+
   it('provides substantive reachable Terms and Privacy documents', () => {
     const terms = read('app/terms.tsx');
     const privacy = read('app/privacy.tsx');
