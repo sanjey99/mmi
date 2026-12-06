@@ -783,6 +783,7 @@ export default function CandidateMmiStationScreen() {
               Your browser speech provider may process audio under its own terms.
             </Text>
           </View>
+          <Text style={styles.reading}>AI feedback may assess only the opening portion of very long answers.</Text>
           <Text style={styles.status}>
             {supported
               ? preflightStatus === 'listening'

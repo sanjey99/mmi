@@ -5,6 +5,12 @@ export const AI_PROVIDER_TIMEOUT_MS = 60_000;
 export const MMI_SCORING_CLAIM_LEASE_MS = 180_000;
 export const MAX_AI_FEEDBACK_LENGTH = 2_000;
 export const MAX_IMPROVEMENT_TIP_LENGTH = 1_000;
+export const LUNA_SCORING_MAX_INPUT_TOKENS = 1_320;
+export const LUNA_SCORING_MAX_OUTPUT_TOKENS = 500;
+export const LUNA_SCORING_INPUT_RATE_LIMIT = 0.125;
+// Responses generation billed one more input token than the matching preflight in the hosted check.
+const LUNA_SCORING_COUNT_HEADROOM = 4;
+const LUNA_COUNT_TIMEOUT_MS = 12_000;
 const BUILT_IN_PROVIDER_HOSTS = Object.freeze(['api.anthropic.com', 'api.openai.com']);
 const MAX_DIAGNOSTIC_REQUEST_ID_LENGTH = 128;
 const DIAGNOSTIC_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -28,6 +34,7 @@ export type AiTokenUsage = Readonly<{
 export type AiProviderResult = Readonly<{
   content: string;
   usage: AiTokenUsage | null;
+  lunaEvidenceIds?: readonly string[];
 }>;
 
 type AiProviderConnectionConfig = Readonly<Pick<AiConfig, 'provider' | 'apiKey' | 'model' | 'baseUrl'>>;
@@ -37,6 +44,18 @@ export interface AiProviderRequest {
   userContent: string;
   maxTokens: number;
   responseSchema?: Readonly<Record<string, unknown>>;
+  lunaEvidenceIds?: readonly string[];
+  lunaFallbacks?: readonly LunaScoringInput[];
+}
+
+type LunaScoringInput = Readonly<{
+  userContent: string;
+  responseSchema?: AiProviderRequest['responseSchema'];
+  lunaEvidenceIds: readonly string[];
+}>;
+
+export function isOpenAiLuna(config: Pick<AiConfig, 'provider' | 'model'>): boolean {
+  return config.provider === 'openai' && config.model === 'gpt-6-luna';
 }
 
 export interface LegacyScoreResponse {
@@ -50,7 +69,7 @@ export interface LegacyScoreResponse {
   improvement_tip: string;
 }
 
-export type ProviderRequestStage = 'configuration' | 'dns_preflight' | 'network' | 'http' | 'response_shape';
+export type ProviderRequestStage = 'configuration' | 'dns_preflight' | 'network' | 'http' | 'response_shape' | 'input_budget';
 type DiagnosticProvider = 'anthropic' | 'openai' | 'openai_compatible' | 'unknown';
 
 interface ProviderRequestErrorOptions {
@@ -226,6 +245,78 @@ function openAiStructuredOutputSchema(value: unknown): unknown {
   ]));
 }
 
+async function postLunaJson(endpoint: string, apiKey: string, body: object, timeoutMs: number) {
+  let response: Response;
+  try {
+    response = await fetch(`https://api.openai.com/v1/responses${endpoint}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new ProviderRequestError('network');
+  }
+  const providerRequestId = response.headers.get('x-request-id');
+  if (!response.ok) throw new ProviderRequestError('http', { status: response.status, providerRequestId });
+  try {
+    return { payload: await response.json(), providerRequestId };
+  } catch {
+    throw new ProviderRequestError('response_shape', { providerRequestId });
+  }
+}
+
+function parseLunaGeneration(payload: {
+  status?: unknown; service_tier?: unknown;
+  output?: { type?: string; content?: { type?: string; text?: unknown }[] }[];
+  usage?: { input_tokens?: unknown; input_tokens_details?: { cached_tokens?: unknown }; output_tokens?: unknown };
+} | null, providerRequestId: string | null, lunaEvidenceIds: readonly string[]): AiProviderResult {
+  const input = payload?.usage?.input_tokens;
+  const cached = payload?.usage?.input_tokens_details?.cached_tokens ?? 0;
+  const output = payload?.usage?.output_tokens;
+  const usage = validTokenCount(input) && validTokenCount(cached) && validTokenCount(output) && cached <= input
+    ? Object.freeze({ inputTokens: input - cached, cachedInputTokens: cached, outputTokens: output }) : null;
+  const messages = Array.isArray(payload?.output) ? payload.output.filter((item) => item?.type === 'message') : [];
+  const parts = messages.length === 1 ? messages[0].content : undefined;
+  const content = Array.isArray(parts) && parts.length === 1 && parts[0]?.type === 'output_text' ? parts[0].text : undefined;
+  if (payload?.status !== 'completed' || payload.service_tier !== 'default' || usage === null
+    || usage.inputTokens + usage.cachedInputTokens > LUNA_SCORING_MAX_INPUT_TOKENS
+    || usage.outputTokens > LUNA_SCORING_MAX_OUTPUT_TOKENS
+    || typeof content !== 'string' || !content.trim()) {
+    throw new ProviderRequestError('response_shape', { providerRequestId, usage });
+  }
+  return Object.freeze({ content, usage, lunaEvidenceIds });
+}
+
+async function callBudgetedLunaProvider(
+  config: AiProviderConnectionConfig,
+  request: AiProviderRequest,
+  evidenceIds: readonly string[],
+): Promise<AiProviderResult> {
+  const inputs: readonly LunaScoringInput[] = [
+    { userContent: request.userContent, responseSchema: request.responseSchema, lunaEvidenceIds: evidenceIds },
+    ...(request.lunaFallbacks ?? []).slice(0, 2),
+  ];
+  for (const input of inputs) {
+    if (!input.responseSchema || input.lunaEvidenceIds.length === 0) throw new ProviderRequestError('configuration');
+    const countedBody = {
+      model: config.model, instructions: request.systemPrompt, input: input.userContent,
+      reasoning: { effort: 'none' },
+      text: { format: { type: 'json_schema', name: 'mmi_assessment', strict: true, schema: openAiStructuredOutputSchema(input.responseSchema) } },
+    };
+    const count = await postLunaJson('/input_tokens', config.apiKey, countedBody, LUNA_COUNT_TIMEOUT_MS);
+    const inputTokens: unknown = count.payload?.input_tokens;
+    if (!validTokenCount(inputTokens) || inputTokens === 0) {
+      throw new ProviderRequestError('response_shape', { providerRequestId: count.providerRequestId });
+    }
+    if (inputTokens > LUNA_SCORING_MAX_INPUT_TOKENS - LUNA_SCORING_COUNT_HEADROOM) continue;
+    const generation = await postLunaJson('', config.apiKey, {
+      ...countedBody, max_output_tokens: LUNA_SCORING_MAX_OUTPUT_TOKENS, service_tier: 'default',
+      store: false, prompt_cache_options: { ttl: '30m' },
+    }, AI_PROVIDER_TIMEOUT_MS);
+    return parseLunaGeneration(generation.payload, generation.providerRequestId, input.lunaEvidenceIds);
+  }
+  throw new ProviderRequestError('input_budget');
+}
+
 /** Keeps untrusted content in a data-only, independently delimited prompt section. */
 export function formatScoringUserContent(questionText: string, answerText: string): string {
   return `QUESTION_JSON:\n${JSON.stringify(questionText)}\n\nSTUDENT_ANSWER_JSON:\n${JSON.stringify(answerText)}`;
@@ -283,6 +374,10 @@ export async function callConfiguredProvider(
   config: AiProviderConnectionConfig,
   request: AiProviderRequest,
 ): Promise<AiProviderResult> {
+  if (request.lunaEvidenceIds !== undefined) {
+    if (!isOpenAiLuna(config)) throw new ProviderRequestError('configuration');
+    return callBudgetedLunaProvider(config, request, request.lunaEvidenceIds);
+  }
   let provider: 'anthropic' | 'openai';
   let customOpenAiCompatible = false;
   switch (config.provider) {

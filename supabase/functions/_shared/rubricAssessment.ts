@@ -382,9 +382,9 @@ export type PublicGradedRubricAssessment = Readonly<{
 export function createGradedRubricResponseSchema(
   criteria: readonly RubricCriterionSnapshot[],
   transcript: string,
+  evidenceIds: readonly string[] = createRubricEvidenceExcerpts(transcript).map(({ evidenceId }) => evidenceId),
 ): JsonSchema {
   const ids = criterionIds(criteria);
-  const evidenceIds = createRubricEvidenceExcerpts(transcript).map(({ evidenceId }) => evidenceId);
   return {
     type: 'object',
     additionalProperties: false,
@@ -421,8 +421,10 @@ export function parseGradedRubricAssessment(
   raw: unknown,
   criteria: readonly RubricCriterionSnapshot[],
   transcript: string,
+  allowedEvidenceIds?: readonly string[],
 ): readonly GradedCriterionDecision[] {
   const ids = criterionIds(criteria);
+  const allowed = allowedEvidenceIds === undefined ? null : new Set(allowedEvidenceIds);
   const evidenceById = new Map(createRubricEvidenceExcerpts(transcript).map((excerpt) => [excerpt.evidenceId, excerpt]));
   if (typeof raw !== 'string') invalidQuoteAssessment('envelope');
   let parsed: unknown;
@@ -443,7 +445,7 @@ export function parseGradedRubricAssessment(
     if (item.evidenceId !== null) {
       if (typeof item.evidenceId !== 'string') invalidQuoteAssessment('evidence_unknown');
       const excerpt = evidenceById.get(item.evidenceId as string);
-      if (!excerpt) invalidQuoteAssessment('evidence_unknown');
+      if (!excerpt || (allowed && !allowed.has(excerpt.evidenceId))) invalidQuoteAssessment('evidence_unknown');
       evidenceReference = (excerpt as RubricEvidenceExcerpt).evidenceReference;
     } else if ((item.performanceLevel as number) > 0) invalidQuoteAssessment('evidence_null');
     return Object.freeze({

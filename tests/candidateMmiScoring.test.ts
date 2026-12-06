@@ -66,6 +66,43 @@ function scoringRequest(body = JSON.stringify({ sessionId, promptOrder: 2 })): R
 }
 
 describe('candidate MMI rubric scoring handler', () => {
+  it('sends a short Luna transcript once and accounts conservatively for cache writes', async () => {
+    const config = { ...openAiProviderConfig, model: 'gpt-6-luna', inputRatePerMillion: 0.1,
+      cachedInputRatePerMillion: 0.01, outputRatePerMillion: 0.5 };
+    const repo = repository({ loadProviderConfig: async () => ({ config }) });
+    const callProvider = vi.fn(async (_config: AiConfig, _request: AiProviderRequest) => ({
+      content: JSON.stringify(providerAssessment), usage: { inputTokens: 100, cachedInputTokens: 20, outputTokens: 10 },
+      lunaEvidenceIds: ['E1'],
+    }));
+    const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
+    expect(response.status).toBe(200);
+    const request = callProvider.mock.calls[0][1];
+    const sent = JSON.parse(request.userContent);
+    expect(sent.candidateAnswer).toBeUndefined();
+    expect(sent.evidenceExcerpts).toEqual([{ evidenceId: 'E1', text: transcript }]);
+    expect(request).toMatchObject({ maxTokens: 500, lunaEvidenceIds: ['E1'], lunaFallbacks: [] });
+    expect(repo.complete).toHaveBeenCalledWith(expect.objectContaining({ p_usage: expect.objectContaining({
+      inputRatePerMillion: 0.125, estimatedCost: '0.00001770',
+    }) }));
+  });
+
+  it('retains the tail of a short Luna answer and rejects quotes outside the chosen input', async () => {
+    const config = { ...openAiProviderConfig, model: 'gpt-6-luna', inputRatePerMillion: 0.1,
+      cachedInputRatePerMillion: 0.01, outputRatePerMillion: 0.5 };
+    const answer = `${'a'.repeat(410)} last point`;
+    const repo = repository({ loadProviderConfig: async () => ({ config }), claim: async () => ({ data: { ...claimed, transcript: answer } }) });
+    const callProvider = vi.fn(async (_config: AiConfig, _request: AiProviderRequest) => ({
+      content: JSON.stringify({ decisions: providerAssessment.decisions.map((item, index) =>
+        index === 0 ? { ...item, evidenceId: 'E2' } : item) }),
+      usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 50 }, lunaEvidenceIds: ['E1'],
+    }));
+    const response = await createCandidateMmiScoringHandler(dependencies({ repository: repo, callProvider }))(scoringRequest());
+    expect(await response.json()).toEqual({ code: 'invalid_provider_response' });
+    const request = callProvider.mock.calls[0][1];
+    expect(JSON.parse(request.userContent).evidenceExcerpts[1].text).toContain('last point');
+    expect(request.lunaFallbacks?.[0]?.lunaEvidenceIds).toEqual(['E1']);
+    expect(repo.complete).not.toHaveBeenCalled();
+  });
   it('sends only current scenario, question, rubric, and answer then atomically persists app-owned assessment and USD usage', async () => {
     const repo = repository();
     const callProvider = vi.fn(dependencies().callProvider);

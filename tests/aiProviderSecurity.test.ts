@@ -19,6 +19,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('budgeted Luna scoring', () => {
+  const config = { provider: 'openai', model: 'gpt-6-luna', apiKey: 'test', baseUrl: null };
+  const request = {
+    systemPrompt: 'Grade the rubric.', userContent: 'full', maxTokens: 500,
+    responseSchema: { type: 'object' },
+    lunaEvidenceIds: ['E1', 'E3'],
+    lunaFallbacks: [{ userContent: 'short', responseSchema: { type: 'object' }, lunaEvidenceIds: ['E1'] }],
+  };
+  const generation = {
+    status: 'completed', service_tier: 'default',
+    output: [{ type: 'message', content: [{ type: 'output_text', text: '{}' }] }],
+    usage: { input_tokens: 1_320, input_tokens_details: { cached_tokens: 7 }, output_tokens: 500 },
+  };
+
+  it('counts the full structured request and generates just once using the largest fitting input', async () => {
+    const fetchSpy = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ input_tokens: 1_317 }))
+      .mockResolvedValueOnce(Response.json({ input_tokens: 1_316 }))
+      .mockResolvedValueOnce(Response.json(generation));
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(callConfiguredProvider(config, request)).resolves.toEqual({
+      content: '{}', usage: { inputTokens: 1_313, cachedInputTokens: 7, outputTokens: 500 },
+      lunaEvidenceIds: ['E1'],
+    });
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.openai.com/v1/responses/input_tokens', 'https://api.openai.com/v1/responses/input_tokens',
+      'https://api.openai.com/v1/responses',
+    ]);
+    const counted = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body));
+    expect(counted).toMatchObject({ model: config.model, instructions: request.systemPrompt, input: 'short',
+      text: { format: { type: 'json_schema', schema: { type: 'object' }, strict: true } } });
+    expect(JSON.parse(String(fetchSpy.mock.calls[2][1]?.body))).toEqual({ ...counted, max_output_tokens: 500,
+      service_tier: 'default', store: false, prompt_cache_options: { ttl: '30m' } });
+  });
+
+  it.each([9_001, null, '400'])('never generates when input counting cannot admit a request (%s)', async (count) => {
+    const fetchSpy = vi.fn<typeof fetch>(async () => Response.json({ input_tokens: count }));
+    vi.stubGlobal('fetch', fetchSpy);
+    await expect(callConfiguredProvider(config, request)).rejects.toBeInstanceOf(ProviderRequestError);
+    expect(fetchSpy.mock.calls.every(([url]) => String(url).endsWith('/input_tokens'))).toBe(true);
+  });
+
+  it.each([
+    { status: 'incomplete' },
+    { usage: { ...generation.usage, input_tokens: 1_321 } },
+    { usage: { ...generation.usage, output_tokens: 501 } },
+    { service_tier: 'priority' },
+  ])('keeps accounted usage for rejected generations and never retries them (%j)', async (override) => {
+    const fetchSpy = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ input_tokens: 1_316 }))
+      .mockResolvedValueOnce(Response.json({ ...generation, ...override }));
+    vi.stubGlobal('fetch', fetchSpy);
+    await expect(callConfiguredProvider(config, request)).rejects.toMatchObject({ stage: 'response_shape',
+      usage: { inputTokens: expect.any(Number), outputTokens: expect.any(Number) } });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('assertSafeProviderUrl', () => {
   it.each([
     'http://localhost',
