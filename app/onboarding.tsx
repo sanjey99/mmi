@@ -13,6 +13,7 @@ import {
   getCandidateOnboardingNoticeStatus,
 } from '../src/features/onboarding/noticeAcknowledgement';
 import { supabase } from '../src/lib/supabase';
+import { publicConfig } from '../src/lib/publicConfig';
 
 const UNIVERSITIES = ['Oxford', 'Cambridge', 'UCL', 'Imperial', 'King\'s', 'Edinburgh', 'Manchester', 'Bristol', 'Leeds', 'Other'];
 const YEARS = [2026, 2027, 2028];
@@ -70,7 +71,7 @@ export default function OnboardingScreen() {
         entryYear: year,
       });
       await refreshProfile();
-      router.replace('/(tabs)');
+      router.replace(!profile?.onboarding_complete && publicConfig.billingEnabled === 'true' ? '/plans' : '/(tabs)');
     } catch (error) {
       const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
       if (message === 'candidate_privacy_notice_version_not_current') {

@@ -721,6 +721,11 @@ export default function CandidateMmiStationScreen() {
         params: { sessionId: nextProjection.sessionId },
       });
     } catch (error) {
+      if (error instanceof CandidateMmiApiError && error.kind === 'subscription_required') {
+        setStarting(false);
+        router.replace('/plans');
+        return;
+      }
       setErrorMessage(
         error instanceof CandidateMmiApiError && error.kind === 'active_session_scope_mismatch'
           ? error.message

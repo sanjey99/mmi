@@ -19,6 +19,16 @@ describe('final release UI policy', () => {
     expect(plans).toContain('href="/terms"');
   });
 
+  it('offers the same three-day trial in checkout, plans, and the terms', () => {
+    const checkout = read('supabase/functions/mmi-billing/index.js');
+    expect(checkout).toContain('const TRIAL_DAYS = 3;');
+    expect(checkout).toContain('trial_period_days: TRIAL_DAYS');
+    expect(checkout).toContain('${TRIAL_DAYS}-day trial');
+    expect(read('app/terms.tsx')).toContain('one three-day trial');
+    expect(read('app/plans.tsx')).toContain('Start with a three-day trial');
+    expect(read('app/onboarding.tsx')).toContain("publicConfig.billingEnabled === 'true' ? '/plans' : '/(tabs)'");
+  });
+
   it('provides substantive reachable Terms and Privacy documents', () => {
     const terms = read('app/terms.tsx');
     const privacy = read('app/privacy.tsx');

@@ -4,6 +4,7 @@ import type { MmiPerformanceLevel } from '../mmi/rubricPerformance';
 
 export type CandidateMmiApiErrorKind =
   | 'access_denied'
+  | 'subscription_required'
   | 'invalid_request'
   | 'invalid_response'
   | 'response_closed'
@@ -14,6 +15,7 @@ export type CandidateMmiApiErrorKind =
 const errorMessages: Readonly<Record<CandidateMmiApiErrorKind, string>> =
   Object.freeze({
     access_denied: 'Candidate MMI access is denied.',
+    subscription_required: 'Choose a plan to start an MMI station.',
     invalid_request: 'Candidate MMI request is invalid.',
     invalid_response: 'Candidate MMI response is invalid.',
     response_closed: 'Candidate MMI response is closed.',
@@ -654,6 +656,8 @@ function mapRpcError(
   code: string | undefined,
   message: string | undefined,
 ): CandidateMmiApiError {
+  if (code === '42501' && message === 'candidate_mmi_subscription_required')
+    return new CandidateMmiApiError('subscription_required');
   if (code === '42501') return new CandidateMmiApiError('access_denied');
   if (code === '22023') return new CandidateMmiApiError('invalid_request');
   if (code === 'P0001' && message === 'candidate_response_not_open')

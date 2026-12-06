@@ -13,7 +13,7 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'Subscriptions and trials',
     paragraphs: [
       'Choose a monthly plan on the Practice plans page, then review the plan, total in GBP, payment details, and billing date in Stripe Checkout before confirming. If you pay without a trial, Stripe charges for the first month when you confirm. Subscription access begins when Stripe confirms checkout.',
-      'An eligible customer can start one seven-day trial. A payment card is required. Unless you cancel before the trial ends, Stripe charges the chosen monthly price at the end of the trial. Paid subscriptions renew monthly until you cancel. There is no commitment beyond the current billing period.',
+      'An eligible customer can start one three-day trial. A payment card is required. Unless you cancel before the trial ends, Stripe charges the chosen monthly price at the end of the trial. Paid subscriptions renew monthly until you cancel. There is no commitment beyond the current billing period.',
       'Starter includes 15 scored questions a day and Plus includes 30. Allowances reset at midnight UTC. Unlimited includes unlimited practice questions and stations, with AI feedback subject to shared scoring capacity.',
     ],
   },

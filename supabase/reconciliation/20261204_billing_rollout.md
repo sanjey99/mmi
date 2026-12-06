@@ -4,7 +4,7 @@ Cloudflare production uses manual asset uploads from the public web build. GitHu
 
 | File | Use |
 | --- | --- |
-| `20261204_hosted_mmi_billing.bundle.js` | Production billing Edge Function export. Preserve its environment settings and webhook URL when rebuilding. |
+| `20261204_hosted_mmi_billing.bundle.js` | Original production billing Edge Function export. The deployable copy in `supabase/functions/mmi-billing/index.js` sets the new trial length. The endpoint and environment settings are shared with the original release. |
 | `20261204_hosted_send_auth_email.bundle.js` | Production auth hook export. The hook sends via Resend. |
 | `20261204_hosted_billing_baseline.sql` | Billing tables, six functions and access grants recovered from staging. The function bodies and execute grants match production. Use this for local testing. |
 | `20261204_hosted_billing_scoring_snapshot.sql` | Billing-aware production scoring and station functions. Reconcile them with the tracked scoring and retention migrations before applying replacements. |

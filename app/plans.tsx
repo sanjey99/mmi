@@ -106,6 +106,9 @@ function PlanActions({ email }: { email: string }) {
       {status?.canManage ? (
         <View style={styles.card}>
           <Text style={styles.body}>{currentPlan ? `Your plan is ${currentPlan.name}.` : 'You have a Stripe subscription.'}</Text>
+          {status.status === 'active' || status.status === 'trialing' ? (
+            <Button label="Continue to practice" onPress={() => router.push('/(tabs)/practice')} />
+          ) : null}
           <Button label="Manage subscription" disabled={busy} onPress={() => void run(async () => Linking.openURL(await billing.portal()))} />
         </View>
       ) : null}
@@ -126,8 +129,8 @@ function PlanActions({ email }: { email: string }) {
       ) : null}
       {!status?.canManage && !waitlist ? (
         <View style={styles.switchRow}>
-          <Switch accessibilityLabel="Start with a seven-day trial" value={trial} onValueChange={setTrial} disabled={busy} />
-          <Text style={styles.body}>Start with a seven-day trial</Text>
+          <Switch accessibilityLabel="Start with a three-day trial" value={trial} onValueChange={setTrial} disabled={busy} />
+          <Text style={styles.body}>Start with a three-day trial</Text>
         </View>
       ) : null}
       {!waitlist && !status?.canManage && (openCheckout || status?.checkoutState === 'open') ? (
@@ -155,7 +158,7 @@ export default function PlansScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Link href="/" style={styles.back}>Back to Interview Station</Link>
         <Text accessibilityRole="header" style={styles.title}>Practice plans</Text>
-        <Text style={styles.body}>Daily allowances reset at midnight UTC. Each plan renews monthly until cancelled. One seven-day trial per eligible customer. A card is required, and Stripe charges the monthly price unless you cancel before the trial ends.</Text>
+        <Text style={styles.body}>Daily allowances reset at midnight UTC. Each plan renews monthly until cancelled. One three-day trial per eligible customer. A card is required, and Stripe charges the monthly price unless you cancel before the trial ends.</Text>
         <Link href="/terms" style={styles.back}>Subscription terms and cancellation</Link>
         {billingEnabled && user?.email ? <PlanActions key={user.id} email={user.email} /> : (
           <>
