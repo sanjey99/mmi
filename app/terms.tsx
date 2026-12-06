@@ -5,8 +5,24 @@ const SECTIONS: readonly LegalSection[] = [
   {
     title: 'Beta terms',
     paragraphs: [
-      'These draft terms cover Interview Station, an interview-practice beta for university applicants, including pre-university students under 18. You may join through an invitation or public registration when it is available. By using the service, you agree to follow these terms and the linked Privacy Notice. If you do not agree, do not use the service. Ask a parent, teacher, or trusted adult if anything is unclear.',
-      'The Interview Station founding team is preparing this test for product evaluation. The legal operating person or company has not yet been finalized in these draft terms. For support, account help, or privacy requests, contact interviewstation.admin@gmail.com.',
+      'These terms cover Interview Station, an English-language interview-practice service for university applicants, including pre-university students under 18. You may join through an invitation or public registration when it is available. Ask a parent, teacher, or trusted adult if anything is unclear.',
+      'Dharun Thambiayah is the seller of Interview Station subscriptions. For subscription questions, complaints, account help, or privacy requests, contact interviewstation.admin@gmail.com. The Privacy Notice explains how the service uses your information.',
+    ],
+  },
+  {
+    title: 'Subscriptions and trials',
+    paragraphs: [
+      'Choose a monthly plan on the Practice plans page, then review the plan, total in GBP, payment details, and billing date in Stripe Checkout before confirming. If you pay without a trial, Stripe charges for the first month when you confirm. Subscription access begins when Stripe confirms checkout.',
+      'An eligible customer can start one seven-day trial. A payment card is required. Unless you cancel before the trial ends, Stripe charges the chosen monthly price at the end of the trial. Paid subscriptions renew monthly until you cancel. There is no commitment beyond the current billing period.',
+      'Starter includes 15 scored questions a day and Plus includes 30. Allowances reset at midnight UTC. Unlimited includes unlimited practice questions and stations, with AI feedback subject to shared scoring capacity.',
+    ],
+  },
+  {
+    title: 'Cancel your subscription',
+    paragraphs: [
+      'From Practice plans, select Manage subscription to open the Stripe billing portal. Cancel before the next billing date to stop renewal, or before the trial ends to avoid the first monthly charge. The portal shows when your access ends. If you cannot use the portal, email interviewstation.admin@gmail.com for help.',
+      'If you have a statutory right to cancel within 14 days of entering into the contract, you can exercise it by emailing interviewstation.admin@gmail.com. You can write “I cancel my Interview Station subscription” and include your name, account email, and the date you subscribed. Cancelling future renewals in the portal does not affect your statutory rights.',
+      'Closing your Interview Station account is a separate action. Cancel your subscription through the portal or contact support before closing the account.',
     ],
   },
   {
@@ -61,8 +77,7 @@ export default function TermsScreen() {
     <LegalDocument
       code="TERMS / 02"
       title="Terms of use"
-      effectiveDate="4 December 2026"
-      reviewNotice="Draft updated for UK pre-university applicants, including students under 18, and public registration. The support contact is interviewstation.admin@gmail.com. Operator identity and qualified review of these terms and children's data protection remain pending."
+      effectiveDate="6 December 2026"
       sections={SECTIONS}
     />
   );

@@ -8,17 +8,19 @@ Cloudflare production uses manual asset uploads from the public web build. GitHu
 | `20261204_hosted_send_auth_email.bundle.js` | Production auth hook export. The hook sends via Resend. |
 | `20261204_hosted_billing_baseline.sql` | Billing tables, six functions and access grants recovered from staging. The function bodies and execute grants match production. Use this for local testing. |
 | `20261204_hosted_billing_scoring_snapshot.sql` | Billing-aware production scoring and station functions. Reconcile them with the tracked scoring and retention migrations before applying replacements. |
-| `20261204_billing_checkout_seats.sql` | Applied to staging. It fails when the current checkout function differs from the verified release. |
-| `20261204_billing_waitlist.sql` | Applied to staging. Authenticated intake stores the verified account email and an optional, separate choice to receive news. |
-| `20261204_billing_waitlist_offers.sql` | Applied to staging with offers disabled. It offers open seats in signup order and holds each offer for up to 24 hours. |
-| `20261204_billing_waitlist_marketing.sql` | Applied to staging. It retries failed syncs and removes withdrawn consent from the dedicated Resend segment. |
+| `20261204_billing_checkout_seats.sql` | Applied to staging and production. It fails when the current checkout function differs from the verified release. |
+| `20261204_billing_waitlist.sql` | Applied to staging and production. Authenticated intake stores the verified account email and an optional, separate choice to receive news. |
+| `20261204_billing_waitlist_offers.sql` | Applied to staging and production with offers disabled. It offers open seats in signup order and holds each offer for up to 24 hours. |
+| `20261204_billing_waitlist_marketing.sql` | Applied to staging and production. It retries failed syncs and removes withdrawn consent from the dedicated Resend segment. |
 | `20261205_waitlist_private_http.sql` | Applied to staging. Installs HTTP in a schema inaccessible to the application API roles. |
 | `20261204_schedule_waitlist_dispatch.sql` | Applied to staging. Calls the dispatcher using its Vault token through private HTTP. The separate contact job runs on a staggered five-minute schedule when active. |
-| `20261204_billing_scoring_reserve.sql` | Applied to staging with the reserve disabled. It protects unused Starter and Plus attempts and keeps capacity for seats that could become Plus customers. |
+| `20261204_billing_scoring_reserve.sql` | Applied to staging and production with the reserve disabled. It protects unused Starter and Plus attempts and keeps capacity for seats that could become Plus customers. |
 
 Staging database verification confirmed the 50-seat setting, row-level security, authenticated waitlist intake, and service-only checkout reservation. A rollback test verified a full checkout returns `waitlist` and duplicate submissions create one entry without marketing consent. A second hosted rollback proof on 5 December 2026 verified that a trial reserved seat 50, applicant 51 went to the waitlist, and a repeated trial claim with the same card digest was idempotent. After a synthetic subscription cancellation, the oldest applicant received and claimed the reopened seat. The later applicant remained waitlisted. Supabase reported zero synthetic accounts after the rollback.
 
 On 5 December 2026, Stripe Workbench showed an active staging checkout destination and HTTP 200 deliveries for checkout and subscription events. Replaying one previously delivered `customer.subscription.updated` event to the same staging endpoint returned a new HTTP 200. A fresh seven-day browser trial and its full Stripe-to-Supabase expiry sequence remain to be verified.
+
+On 6 December 2026, the live Stripe account showed payments and payouts active, all three monthly GBP prices, and an active destination for the production `mmi-billing` webhook. A rollback rehearsal and a separate committed transaction installed the 50-seat cap, authenticated waitlist intake, seat-offer functions, consent outbox, and scoring-reserve function in production Supabase. Readback confirmed a 50-seat cap, zero occupied seats, and zero waitlist entries. Paid access enforcement, automated offers, and the paid scoring reserve were disabled at installation.
 
 The public-registration frontend is live. The release checks verified direct signup and callback routes plus staging registration, confirmation, password recovery and five scored responses. Checkout is disabled in production. The privacy update and the staging account export and deletion rehearsal are recorded in [PR #24](https://github.com/sanjey99/mmi/pull/24).
 
@@ -42,7 +44,9 @@ Run `node scripts/test-launch-capacity-local.mjs` on a host with PostgreSQL bina
 
 The disposable `bash scripts/test-billing-seats-sql.sh` rehearsal also covered the maximum Plus mix. The configured 500-attempt pool leaves no capacity for Unlimited alongside 49 Plus subscribers. A 3,000-attempt pool leaves 60 attempts in that mix and reserves the entire pool when all 50 seats are Plus. This uses the rule of two attempts per advertised answer. Hosting throughput and monthly spend still need verification before changing the public limits.
 
-`scripts/test-staging-scoring-load.mjs` is the temporary hosted runner source. Its local contract tests cover 50 confirmed Auth fixtures, ten concurrent scoring requests, explicit staging and service-role checks, and cleanup after partial account creation or throttled scoring. Hosted execution requires the staging model and rates for Luna and an authenticated dashboard invocation. It exercises Auth account provisioning and the deployed scoring handler. The managed verification emails and Turnstile checks use the separate browser rehearsal.
+`scripts/test-staging-scoring-load.mjs` is the temporary hosted runner source. Its local contract tests cover 50 confirmed Auth fixtures, candidate privacy acknowledgement, ten concurrent scoring requests, explicit staging and service-role checks, and cleanup after partial account creation or throttled scoring. Hosted execution requires the staging model and rates for Luna and an authenticated dashboard invocation. It exercises Auth account provisioning and the deployed scoring handler. The managed verification emails and Turnstile checks use the separate browser rehearsal.
+
+On 6 December 2026, a one-time production variant provisioned 50 confirmed synthetic Auth accounts and finished ten stations through the normal candidate RPCs. Each account submitted one answer and skipped the other four. The production GPT-4o mini handler scored all ten concurrent requests in 11.021 seconds, with no failures. Maximum provider latency was 5.470 seconds. The burst cost US$0.00322665 and the largest individual attempt cost US$0.00040545. The runner removed all 50 accounts, and a production readback found zero of its synthetic accounts or sessions. The retired endpoint was verified to return HTTP 410.
 
 ## Paid scoring capacity
 
@@ -57,6 +61,8 @@ On 5 December 2026 the existing staging OpenAI credential completed direct GPT�
 On 5 December 2026 a signed-in staging candidate completed a five-question synthetic station through the deployed app on GPT‑6 Luna. The UI displayed all five scored results. Supabase recorded five schema-version-4 assessments and purged all five finalized transcripts. Usage was 6,270 input tokens and 2,016 output tokens. Provider latency averaged 3.93 seconds per answer, with a 3.16–5.24 second range. The station cost US$0.001635, including a highest observed answer cost of US$0.00035980. Staging returned to GPT‑5.5 with its previous pricing settings after scoring.
 
 At the highest observed answer cost in that station, 50 Plus customers using all 30 daily scores would cost about US$16.73 for 31 days, or US$33.46 if each score used two equally priced calls. The projection uses a single station. Before enabling paid scoring, measure varied prompts and ten-user hosted throughput, and verify the shared pool has enough room for retries and beta traffic under the US$40 ceiling.
+
+At the highest observed cost in the production GPT-4o mini burst, 3,000 daily attempts over 31 days would cost US$37.71. The live 500-attempt daily limit and US$40 monthly ceiling were verified independently of this projection. The sample does not establish a maximum cost for longer answers or provider failures.
 
 OpenAI lists January 14, 2027 for the GPT-4o mini shutdown. The application supports Luna request parameters locally. Measure token usage including reasoning tokens, score quality, valid completion rate, and peak throughput on a synthetic staging set before changing the production model or budget. Set the paid launch pool and monthly ceiling from those results, and verify that a heavy user cannot exhaust the capacity reserved for Starter and Plus.
 

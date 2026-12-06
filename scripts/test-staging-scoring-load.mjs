@@ -3,6 +3,7 @@ const accountCount = 50;
 const scoringAccountCount = 10;
 const adminBatchSize = 5;
 const model = 'gpt-6-luna';
+const privacyNoticeVersion = '2026-12-05.1';
 const rates = {
   ai_input_rate_per_million: 0.10,
   ai_cached_input_rate_per_million: 0.01,
@@ -74,6 +75,10 @@ async function prepareStation(api, { id, email }) {
   const auth = await api('/auth/v1/verify', { method: 'POST', body: { type: 'email', token_hash: link.hashed_token }, token: null });
   if (!auth?.access_token || auth.user?.id !== id) throw new Error('fixture_login_failed');
   const rpc = (name, body) => api(`/rest/v1/rpc/${name}`, { method: 'POST', body, token: auth.access_token });
+  const onboarding = await rpc('complete_candidate_onboarding', {
+    p_university_target: 'other', p_entry_year: 2027, p_privacy_notice_version: privacyNoticeVersion,
+  });
+  if (onboarding?.acknowledged !== true) throw new Error('fixture_onboarding_failed');
   const start = await rpc('start_candidate_mmi_station_session', { p_scope: 'all' });
   const waitMs = Date.parse(start?.phaseEndsAt) - Date.parse(start?.serverNow);
   if (!uuid.test(start?.sessionId) || start.phase !== 'scenario' || !Number.isFinite(waitMs) || waitMs < 0 || waitMs > 60_000) {
@@ -84,15 +89,24 @@ async function prepareStation(api, { id, email }) {
 
 async function finalizeFixture({ rpc, sessionId }, index) {
   const lookup = { p_session_id: sessionId };
-  const response = await rpc('get_candidate_mmi_station_session', lookup);
-  if (response?.phase !== 'response' || response.promptOrder !== 1) throw new Error('fixture_response_not_open');
   const answer = Array.from({ length: index < 3 ? 1 : index < 7 ? 3 : 8 }, (_, i) => syntheticAnswer[i % 3]).join(' ');
-  const prompt = { ...lookup, p_prompt_order: 1 };
-  await rpc('checkpoint_candidate_mmi_station_response', {
-    ...prompt, p_transcript: answer, p_client_revision: 1,
-  });
-  const finalized = await rpc('finalize_candidate_mmi_station_response', { ...prompt, p_finalization_key: crypto.randomUUID() });
-  if (finalized?.responseState !== 'response' || finalized.scoringStatus !== 'pending') throw new Error('fixture_finalization_failed');
+
+  // Complete the normal five-response sequence. Only the first answer should
+  // produce a score, so the remaining four responses use the skip path.
+  for (let order = 1; order <= 5; order++) {
+    const response = await rpc('get_candidate_mmi_station_session', lookup);
+    if (response?.phase !== 'response' || response.promptOrder !== order) throw new Error('fixture_response_not_open');
+    const prompt = { ...lookup, p_prompt_order: order };
+    const answered = order === 1;
+    await rpc('checkpoint_candidate_mmi_station_response', {
+      ...prompt, p_transcript: answered ? answer : '', p_client_revision: 1,
+    });
+    const finalized = await rpc('finalize_candidate_mmi_station_response', { ...prompt, p_finalization_key: crypto.randomUUID() });
+    if (finalized?.responseState !== (answered ? 'response' : 'no_response') ||
+      (answered && finalized.scoringStatus !== 'pending')) throw new Error('fixture_finalization_failed');
+  }
+  const station = await rpc('get_candidate_mmi_station_session', lookup);
+  if (station?.phase !== 'completed') throw new Error('fixture_station_not_complete');
 }
 
 async function scoreBurst(api, stations) {

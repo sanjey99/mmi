@@ -155,7 +155,8 @@ export default function PlansScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Link href="/" style={styles.back}>Back to Interview Station</Link>
         <Text accessibilityRole="header" style={styles.title}>Practice plans</Text>
-        <Text style={styles.body}>Daily allowances reset at midnight UTC. One seven-day trial per eligible customer. A card is required.</Text>
+        <Text style={styles.body}>Daily allowances reset at midnight UTC. Each plan renews monthly until cancelled. One seven-day trial per eligible customer. A card is required, and Stripe charges the monthly price unless you cancel before the trial ends.</Text>
+        <Link href="/terms" style={styles.back}>Subscription terms and cancellation</Link>
         {billingEnabled && user?.email ? <PlanActions key={user.id} email={user.email} /> : (
           <>
             <InlineNotice title={billingEnabled ? 'Sign in to choose a plan' : 'Online subscriptions are currently unavailable'} />
