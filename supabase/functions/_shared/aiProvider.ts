@@ -5,12 +5,9 @@ export const AI_PROVIDER_TIMEOUT_MS = 60_000;
 export const MMI_SCORING_CLAIM_LEASE_MS = 180_000;
 export const MAX_AI_FEEDBACK_LENGTH = 2_000;
 export const MAX_IMPROVEMENT_TIP_LENGTH = 1_000;
-export const LUNA_SCORING_MAX_INPUT_TOKENS = 1_320;
-export const LUNA_SCORING_MAX_OUTPUT_TOKENS = 500;
-export const LUNA_SCORING_INPUT_RATE_LIMIT = 0.125;
 // Responses generation billed one more input token than the matching preflight in the hosted check.
-const LUNA_SCORING_COUNT_HEADROOM = 4;
-const LUNA_COUNT_TIMEOUT_MS = 12_000;
+const SCORING_COUNT_HEADROOM = 4;
+const SCORING_COUNT_TIMEOUT_MS = 12_000;
 const BUILT_IN_PROVIDER_HOSTS = Object.freeze(['api.anthropic.com', 'api.openai.com']);
 const MAX_DIAGNOSTIC_REQUEST_ID_LENGTH = 128;
 const DIAGNOSTIC_REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
@@ -34,7 +31,7 @@ export type AiTokenUsage = Readonly<{
 export type AiProviderResult = Readonly<{
   content: string;
   usage: AiTokenUsage | null;
-  lunaEvidenceIds?: readonly string[];
+  rubricEvidenceIds?: readonly string[];
 }>;
 
 type AiProviderConnectionConfig = Readonly<Pick<AiConfig, 'provider' | 'apiKey' | 'model' | 'baseUrl'>>;
@@ -44,18 +41,40 @@ export interface AiProviderRequest {
   userContent: string;
   maxTokens: number;
   responseSchema?: Readonly<Record<string, unknown>>;
-  lunaEvidenceIds?: readonly string[];
-  lunaFallbacks?: readonly LunaScoringInput[];
+  rubricEvidenceIds?: readonly string[];
+  rubricFallbacks?: readonly RubricScoringInput[];
 }
 
-type LunaScoringInput = Readonly<{
+type RubricScoringInput = Readonly<{
   userContent: string;
   responseSchema?: AiProviderRequest['responseSchema'];
-  lunaEvidenceIds: readonly string[];
+  rubricEvidenceIds: readonly string[];
 }>;
 
-export function isOpenAiLuna(config: Pick<AiConfig, 'provider' | 'model'>): boolean {
-  return config.provider === 'openai' && config.model === 'gpt-6-luna';
+export type RubricScoringBudget = Readonly<{
+  maxInputTokens: number;
+  maxOutputTokens: number;
+  inputRate: number;
+  cachedInputRate: number;
+  outputRate: number;
+  estimatedInputRate: number;
+}>;
+
+const GPT4O_MINI_RUBRIC_BUDGET: RubricScoringBudget = Object.freeze({
+  maxInputTokens: 1_150, maxOutputTokens: 400,
+  inputRate: 0.15, cachedInputRate: 0.075, outputRate: 0.60, estimatedInputRate: 0.15,
+});
+const LUNA_RUBRIC_BUDGET: RubricScoringBudget = Object.freeze({
+  maxInputTokens: 1_320, maxOutputTokens: 500,
+  // The usage ledger has no cache-write column. Estimate all uncached input at the 30-minute write rate.
+  inputRate: 0.10, cachedInputRate: 0.01, outputRate: 0.50, estimatedInputRate: 0.125,
+});
+
+export function rubricScoringBudget(config: Pick<AiConfig, 'provider' | 'model'>): RubricScoringBudget | undefined {
+  if (config.provider !== 'openai') return undefined;
+  if (config.model === 'gpt-4o-mini' || config.model === 'gpt-4o-mini-2024-07-18') return GPT4O_MINI_RUBRIC_BUDGET;
+  if (config.model === 'gpt-6-luna') return LUNA_RUBRIC_BUDGET;
+  return undefined;
 }
 
 export interface LegacyScoreResponse {
@@ -245,7 +264,7 @@ function openAiStructuredOutputSchema(value: unknown): unknown {
   ]));
 }
 
-async function postLunaJson(endpoint: string, apiKey: string, body: object, timeoutMs: number) {
+async function postResponsesJson(endpoint: string, apiKey: string, body: object, timeoutMs: number) {
   let response: Response;
   try {
     response = await fetch(`https://api.openai.com/v1/responses${endpoint}`, {
@@ -264,11 +283,11 @@ async function postLunaJson(endpoint: string, apiKey: string, body: object, time
   }
 }
 
-function parseLunaGeneration(payload: {
+function parseBudgetedGeneration(payload: {
   status?: unknown; service_tier?: unknown;
   output?: { type?: string; content?: { type?: string; text?: unknown }[] }[];
   usage?: { input_tokens?: unknown; input_tokens_details?: { cached_tokens?: unknown }; output_tokens?: unknown };
-} | null, providerRequestId: string | null, lunaEvidenceIds: readonly string[]): AiProviderResult {
+} | null, providerRequestId: string | null, rubricEvidenceIds: readonly string[], budget: RubricScoringBudget): AiProviderResult {
   const input = payload?.usage?.input_tokens;
   const cached = payload?.usage?.input_tokens_details?.cached_tokens ?? 0;
   const output = payload?.usage?.output_tokens;
@@ -278,41 +297,42 @@ function parseLunaGeneration(payload: {
   const parts = messages.length === 1 ? messages[0].content : undefined;
   const content = Array.isArray(parts) && parts.length === 1 && parts[0]?.type === 'output_text' ? parts[0].text : undefined;
   if (payload?.status !== 'completed' || payload.service_tier !== 'default' || usage === null
-    || usage.inputTokens + usage.cachedInputTokens > LUNA_SCORING_MAX_INPUT_TOKENS
-    || usage.outputTokens > LUNA_SCORING_MAX_OUTPUT_TOKENS
+    || usage.inputTokens + usage.cachedInputTokens > budget.maxInputTokens
+    || usage.outputTokens > budget.maxOutputTokens
     || typeof content !== 'string' || !content.trim()) {
     throw new ProviderRequestError('response_shape', { providerRequestId, usage });
   }
-  return Object.freeze({ content, usage, lunaEvidenceIds });
+  return Object.freeze({ content, usage, rubricEvidenceIds });
 }
 
-async function callBudgetedLunaProvider(
+async function callBudgetedOpenAiProvider(
   config: AiProviderConnectionConfig,
   request: AiProviderRequest,
   evidenceIds: readonly string[],
+  budget: RubricScoringBudget,
 ): Promise<AiProviderResult> {
-  const inputs: readonly LunaScoringInput[] = [
-    { userContent: request.userContent, responseSchema: request.responseSchema, lunaEvidenceIds: evidenceIds },
-    ...(request.lunaFallbacks ?? []).slice(0, 2),
+  const inputs: readonly RubricScoringInput[] = [
+    { userContent: request.userContent, responseSchema: request.responseSchema, rubricEvidenceIds: evidenceIds },
+    ...(request.rubricFallbacks ?? []).slice(0, 2),
   ];
   for (const input of inputs) {
-    if (!input.responseSchema || input.lunaEvidenceIds.length === 0) throw new ProviderRequestError('configuration');
+    if (!input.responseSchema || input.rubricEvidenceIds.length === 0) throw new ProviderRequestError('configuration');
     const countedBody = {
       model: config.model, instructions: request.systemPrompt, input: input.userContent,
-      reasoning: { effort: 'none' },
+      ...(config.model === 'gpt-6-luna' ? { reasoning: { effort: 'none' } } : {}),
       text: { format: { type: 'json_schema', name: 'mmi_assessment', strict: true, schema: openAiStructuredOutputSchema(input.responseSchema) } },
     };
-    const count = await postLunaJson('/input_tokens', config.apiKey, countedBody, LUNA_COUNT_TIMEOUT_MS);
+    const count = await postResponsesJson('/input_tokens', config.apiKey, countedBody, SCORING_COUNT_TIMEOUT_MS);
     const inputTokens: unknown = count.payload?.input_tokens;
     if (!validTokenCount(inputTokens) || inputTokens === 0) {
       throw new ProviderRequestError('response_shape', { providerRequestId: count.providerRequestId });
     }
-    if (inputTokens > LUNA_SCORING_MAX_INPUT_TOKENS - LUNA_SCORING_COUNT_HEADROOM) continue;
-    const generation = await postLunaJson('', config.apiKey, {
-      ...countedBody, max_output_tokens: LUNA_SCORING_MAX_OUTPUT_TOKENS, service_tier: 'default',
-      store: false, prompt_cache_options: { ttl: '30m' },
+    if (inputTokens > budget.maxInputTokens - SCORING_COUNT_HEADROOM) continue;
+    const generation = await postResponsesJson('', config.apiKey, {
+      ...countedBody, max_output_tokens: budget.maxOutputTokens, service_tier: 'default', store: false,
+      ...(config.model === 'gpt-6-luna' ? { prompt_cache_options: { ttl: '30m' } } : { temperature: 0.3 }),
     }, AI_PROVIDER_TIMEOUT_MS);
-    return parseLunaGeneration(generation.payload, generation.providerRequestId, input.lunaEvidenceIds);
+    return parseBudgetedGeneration(generation.payload, generation.providerRequestId, input.rubricEvidenceIds, budget);
   }
   throw new ProviderRequestError('input_budget');
 }
@@ -374,9 +394,10 @@ export async function callConfiguredProvider(
   config: AiProviderConnectionConfig,
   request: AiProviderRequest,
 ): Promise<AiProviderResult> {
-  if (request.lunaEvidenceIds !== undefined) {
-    if (!isOpenAiLuna(config)) throw new ProviderRequestError('configuration');
-    return callBudgetedLunaProvider(config, request, request.lunaEvidenceIds);
+  if (request.rubricEvidenceIds !== undefined) {
+    const budget = rubricScoringBudget(config);
+    if (!budget) throw new ProviderRequestError('configuration');
+    return callBudgetedOpenAiProvider(config, request, request.rubricEvidenceIds, budget);
   }
   let provider: 'anthropic' | 'openai';
   let customOpenAiCompatible = false;

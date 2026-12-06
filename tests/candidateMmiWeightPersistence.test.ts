@@ -69,6 +69,7 @@ describe('candidate MMI database weight precision', () => {
           justification: `Criterion ${index + 1} is demonstrated at level ${levels[index]}.`,
         })) }),
         usage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 100 },
+        rubricEvidenceIds: ['E1'],
       }),
     });
     const response = await handler(new Request('http://localhost/functions/v1/score-candidate-mmi-response', {
