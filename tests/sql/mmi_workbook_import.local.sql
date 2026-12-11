@@ -70,6 +70,7 @@ BEGIN
 
   preview := public.preview_mmi_workbook(worksheet);
   PERFORM pg_temp.check_workbook(preview->0->>'change'='unchanged' AND preview->1->>'change'='unchanged','reupload skips identical content');
+  PERFORM pg_temp.check_workbook(jsonb_typeof(preview->0)='object' AND preview->0->'details'='[]'::jsonb,'unchanged entries retain their empty detail arrays');
 
   replacement := jsonb_set(other_station,'{questions,0,criteria}',jsonb_build_array(
     jsonb_set(other_station->'questions'->0->'criteria'->0,'{bulletText}','"Edited criterion"')));
@@ -150,11 +151,104 @@ SELECT pg_temp.check_workbook(
     pg_temp.operation(pg_temp.station('MMI_003','Scenario'))))->0->>'change'='conflict',
   'duplicate station ID is a preview conflict');
 
+DO $$
+DECLARE
+  station jsonb := pg_temp.station('MMI_004','Preview validation scenario');
+  preview jsonb;
+BEGIN
+  station := jsonb_set(station,'{imageUrl}','"http://invalid.example/image.png"');
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station)));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='conflict','preview rejects an image URL that the writer would reject');
+
+  station := jsonb_set(pg_temp.station('MMI_005','Preview validation scenario'),'{universityTags}','["nus","NUS"]'::jsonb);
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station)));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='conflict','preview rejects duplicate normalized university tags');
+
+  station := jsonb_set(pg_temp.station('MMI_006','Preview validation scenario'),'{universityTags}',jsonb_build_array(repeat('x',101)));
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station)));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='conflict','preview rejects oversized university tags');
+
+  station := jsonb_set(pg_temp.station('MMI_007','Preview validation scenario'),'{questions,0,modelAnswerCached}',to_jsonb(repeat('x',20001)));
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station)));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='conflict','preview rejects an oversized model answer');
+  PERFORM pg_temp.check_workbook((preview->0->'details')::text LIKE '%MMI_007-q1%model_answer_cached%20,000%','preview identifies the offending question and model_answer_cached limit');
+
+  station := jsonb_set(pg_temp.station('MMI_010','Preview validation scenario'),'{questions,0,criteria,0,sourceWeight}','"bad"');
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station),pg_temp.operation(pg_temp.station('MMI_011','Independent valid scenario'))));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='conflict' AND preview->1->>'change'='new','a malformed row remains isolated from another station preview');
+END;
+$$;
+
+DO $$
+DECLARE
+  valid_changes jsonb := jsonb_build_array(pg_temp.operation(pg_temp.station('MMI_008','Current preview scenario')));
+  valid_entries jsonb;
+  valid_draft jsonb;
+  legacy_station jsonb := jsonb_set(pg_temp.station('MMI_009','Legacy validation scenario'),'{imageUrl}','"http://invalid.example/image.png"');
+  legacy_batch_id uuid;
+  stale_batch_id uuid;
+BEGIN
+  valid_entries := public.preview_mmi_workbook(valid_changes);
+  valid_draft := public.save_mmi_workbook_draft(valid_changes,valid_entries,'Current preview.xlsx',gen_random_uuid());
+  PERFORM pg_temp.check_workbook(
+    public.preview_mmi_workbook_batch((valid_draft->>'id')::uuid) = valid_entries,
+    'current preview returns matching entries for a valid saved draft');
+
+  INSERT INTO public.mmi_workbook_batches(created_by,request_id,label,changes,entries)
+    VALUES ('00000000-0000-4000-8000-000000000002',gen_random_uuid(),'Legacy invalid.xlsx',
+      jsonb_build_array(pg_temp.operation(legacy_station)),
+      jsonb_build_array(jsonb_build_object('stationId','MMI_009','change','new','version',NULL,'details',jsonb_build_array('Legacy preview'))))
+    RETURNING id INTO legacy_batch_id;
+  PERFORM pg_temp.check_workbook(
+    public.preview_mmi_workbook_batch(legacy_batch_id)->0->>'change'='conflict',
+    'current preview returns conflicts for an invalid legacy draft');
+  BEGIN
+    PERFORM public.publish_mmi_workbook_batch(legacy_batch_id);
+    RAISE EXCEPTION 'invalid legacy workbook draft should not publish';
+  EXCEPTION WHEN serialization_failure THEN NULL;
+  END;
+
+  INSERT INTO public.mmi_workbook_batches(created_by,request_id,label,changes,entries)
+    VALUES ('00000000-0000-4000-8000-000000000002',gen_random_uuid(),'Stale valid.xlsx',valid_changes,
+      jsonb_build_array(jsonb_build_object('stationId','MMI_008','change','new','version',NULL,'details',jsonb_build_array('Old preview'))))
+    RETURNING id INTO stale_batch_id;
+  BEGIN
+    PERFORM public.preview_mmi_workbook_batch(stale_batch_id);
+    RAISE EXCEPTION 'stale valid workbook preview should fail';
+  EXCEPTION WHEN serialization_failure THEN NULL;
+  END;
+END;
+$$;
+
+DO $$
+DECLARE
+  station jsonb;
+  preview jsonb;
+BEGIN
+  station := public.mmi_workbook_read_station('MMI_001')->'station';
+  station := jsonb_set(station, '{universityTags}', (
+    SELECT jsonb_agg(lpad(n::text, 100, 'x')) FROM generate_series(1,50) n
+  ));
+  preview := public.preview_mmi_workbook(jsonb_build_array(pg_temp.operation(station)));
+  PERFORM pg_temp.check_workbook(preview->0->>'change'='update','maximum valid university tags remain previewable');
+  PERFORM pg_temp.check_workbook(NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements_text(preview->0->'details') detail WHERE char_length(detail) > 1000
+  ),'preview details stay within the client response contract');
+END;
+$$;
+
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000003';
 DO $$
 BEGIN
   PERFORM public.list_mmi_workbook_batches();
   RAISE EXCEPTION 'unauthorized account could list workbooks';
+EXCEPTION WHEN insufficient_privilege THEN NULL;
+END;
+$$;
+DO $$
+BEGIN
+  PERFORM public.preview_mmi_workbook_batch('00000000-0000-4000-8000-000000000000');
+  RAISE EXCEPTION 'unauthorized account could preview a workbook';
 EXCEPTION WHEN insufficient_privilege THEN NULL;
 END;
 $$;
