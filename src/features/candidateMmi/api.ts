@@ -1,4 +1,4 @@
-import type { CandidateMmiPracticeScope, CandidateMmiPromptOrder } from './types';
+import { isMmiPracticeCategory, isPracticeScope, type CandidateMmiPracticeScope, type CandidateMmiPromptOrder } from './types';
 import { isMmiSourceId } from '../mmi/sourceId';
 import type { MmiPerformanceLevel } from '../mmi/rubricPerformance';
 
@@ -125,6 +125,7 @@ export type CandidateMmiPracticeOptions = Readonly<{
   targetTag: string | null;
   targetCount: number;
   allCount: number;
+  categories: readonly Readonly<{ id: string; count: number }>[];
 }>;
 export type CandidateMmiStationResult = Readonly<{
   sessionId: string;
@@ -213,7 +214,7 @@ const rubricAssessmentKeys = ['criteria', 'questionScorePct', 'schemaVersion'] a
 const rubricCriterionKeys = ['achieved', 'bulletText', 'criterionId', 'domain', 'weightPct'] as const;
 const levelRubricCriterionKeys = ['bulletText', 'criterionId', 'domain', 'evidenceQuote', 'justification', 'performanceLevel', 'weightPct'] as const;
 const legacyAssessmentKeys = ['overallPct', 'rubricVersion'] as const;
-const practiceOptionKeys = ['allCount', 'targetCount', 'targetTag', 'targetUniversity'] as const;
+const practiceOptionKeys = ['allCount', 'categories', 'targetCount', 'targetTag', 'targetUniversity'] as const;
 const resultKeys = ['feedback', 'overallPct', 'sessionId', 'stationId', 'status'] as const;
 const historyKeys = ['completedAt', 'domainAttainment', 'overallPct', 'scope', 'sessionId', 'startedAt', 'stationId', 'status', 'targetUniversity'] as const;
 const attainmentKeys = ['achieved', 'domain', 'pct', 'total'] as const;
@@ -271,9 +272,6 @@ function isScoringStatus(value: unknown): value is CandidateMmiScoringStatus {
     typeof value === 'string' &&
     (scoringStatuses as readonly string[]).includes(value)
   );
-}
-function isPracticeScope(value: unknown): value is CandidateMmiPracticeScope {
-  return value === 'target' || value === 'all';
 }
 function isBoundedWhole(value: unknown, maximum = 1_000_000): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maximum;
@@ -564,9 +562,24 @@ function parsePracticeOptions(value: unknown): CandidateMmiPracticeOptions {
     options.targetCount > options.allCount ||
     (options.targetUniversity !== null && !isPublicText(options.targetUniversity, 100)) ||
     (options.targetTag !== null && !isPublicText(options.targetTag, 100)) ||
-    ((options.targetUniversity === null) !== (options.targetTag === null))
+    ((options.targetUniversity === null) !== (options.targetTag === null)) ||
+    !Array.isArray(options.categories) || options.categories.length > options.allCount
   ) return invalidResponse();
+  const seen = new Set<string>();
+  let categoryCount = 0;
+  const categories = options.categories.map((entry) => {
+    const category = record(entry);
+    if (category === null || !hasExactKeys(category, ['id', 'count']) ||
+      !isMmiPracticeCategory(category.id) || seen.has(category.id) ||
+      !isBoundedWhole(category.count) || category.count < 1
+    ) return invalidResponse();
+    seen.add(category.id);
+    categoryCount += category.count;
+    return Object.freeze({ id: category.id, count: category.count });
+  });
+  if (categoryCount > options.allCount) return invalidResponse();
   return Object.freeze({
+    categories: Object.freeze(categories),
     targetUniversity: options.targetUniversity,
     targetTag: options.targetTag,
     targetCount: options.targetCount,
@@ -694,7 +707,7 @@ export function createCandidateMmiApi(rpc: CandidateMmiRpcClient) {
   }
   return Object.freeze({
     practiceOptions: (): Promise<CandidateMmiPracticeOptions> =>
-      request('get_candidate_mmi_practice_options', undefined, parsePracticeOptions),
+      request('get_candidate_mmi_practice_options_v2', undefined, parsePracticeOptions),
     start: (scope?: CandidateMmiPracticeScope): Promise<CandidateMmiServerProjection> =>
       scope !== undefined && !isPracticeScope(scope)
         ? Promise.reject(new CandidateMmiApiError('invalid_request'))

@@ -69,8 +69,8 @@ async function installSyntheticMmiApi(page: Page) {
     if (path === '/auth/v1/user') return route.fulfill(json(user));
     if (path === '/rest/v1/profiles') return route.fulfill(json(profile));
     if (path === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return route.fulfill(json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION }));
-    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options') {
-      return route.fulfill(json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155 }));
+    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options_v2') {
+      return route.fulfill(json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155, categories: [] }));
     }
     if (path === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return route.fulfill(json(scoringAllowanceFixture()));
     if (path === '/rest/v1/rpc/get_admin_mmi_dashboard') {

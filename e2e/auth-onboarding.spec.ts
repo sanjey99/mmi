@@ -118,7 +118,7 @@ async function installAuthMocks(page: Page, options: Readonly<{
       acknowledgementRequired = false;
       return json({ acknowledged: true });
     }
-    if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1 });
+    if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options_v2') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1, categories: [] });
     if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return json(scoringAllowanceFixture());
     if (url.pathname === '/rest/v1/rpc/list_candidate_mmi_history') return json([]);
     return json({ message: `Unhandled synthetic path ${url.pathname}` }, 500);

@@ -159,20 +159,25 @@ const finalizationResult = Object.freeze({
 });
 
 describe('candidate MMI API transcript boundary', () => {
-  it('requests exact university practice options and rejects widened or invalid counts', async () => {
+  it('requests university and category practice options and rejects widened or invalid counts', async () => {
     const options = Object.freeze({
       targetUniversity: 'Oxford',
       targetTag: 'oxford',
       targetCount: 115,
       allCount: 155,
+      categories: [{ id: 'ethics', count: 91 }, { id: 'nhs', count: 30 }],
     });
     const client = rpcClient([{ data: options, error: null }]);
     await expect(createCandidateMmiApi(client).practiceOptions()).resolves.toEqual(options);
-    expect(client.rpc).toHaveBeenCalledWith('get_candidate_mmi_practice_options');
+    expect(client.rpc).toHaveBeenCalledWith('get_candidate_mmi_practice_options_v2');
 
     for (const malformed of [
       { ...options, transcript: 'private' },
       { ...options, targetCount: -1 },
+      { ...options, categories: [{ id: 'ethics', count: 0 }] },
+      { ...options, categories: [{ id: 'Ethics', count: 1 }] },
+      { ...options, categories: [{ id: 'ethics', count: 91 }, { id: 'ethics', count: 10 }] },
+      { ...options, categories: [{ id: 'ethics', count: 156 }] },
       { ...options, allCount: 1.5 },
       { ...options, targetUniversity: 'x'.repeat(101) },
       { ...options, targetUniversity: null, targetTag: 'oxford' },

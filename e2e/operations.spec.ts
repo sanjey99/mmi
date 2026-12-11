@@ -33,7 +33,7 @@ async function installMocks(page: Page, options: Readonly<{ admin?: boolean; res
     if (path === '/rest/v1/rpc/get_admin_mmi_dashboard') return json({
       stationCounts: { draft: 1, published: 155, archived: 0 }, universityCounts: [{ tag: 'oxford', count: 115 }], contentHealth: { stationCount: 155, questionCount: 775, criterionCount: 3100, invalidStationCount: 0 }, ai: { provider: 'anthropic', model: 'claude-test', isConfigured: true }, usage: { periodStart: '2026-10-01T00:00:00.000Z', periodEnd: '2026-11-01T00:00:00.000Z', callCount: 1, knownCost: '0.00020500', unknownCostCount: 0, failureCount: 0 },
     });
-    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1 });
+    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options_v2') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1, categories: [] });
     if (path === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') return json(scoringAllowanceFixture());
     if (path === '/rest/v1/rpc/get_legacy_question_counts' || path === '/rest/v1/rpc/list_candidate_mmi_history' || path === '/rest/v1/mock_sessions') return json([]);
     return json({ message: 'Unhandled synthetic route' }, 500);
