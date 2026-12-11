@@ -6,7 +6,7 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'Beta terms',
     paragraphs: [
       'These terms cover Interview Station, an English-language interview-practice service for university applicants, including pre-university students under 18. You may join through an invitation or public registration when it is available. Ask a parent, teacher, or trusted adult if anything is unclear.',
-      'Dharun Thambiayah is the seller of Interview Station subscriptions. The business address is 221 Exeter Road, HA2 9PF, United Kingdom. For subscription questions, complaints, account help, or privacy requests, contact interviewstation.admin@gmail.com. The Privacy Notice explains how the service uses your information.',
+      'Dharun Thambiayah is the seller of Interview Station subscriptions. The business address is 221 Exeter Road, HA2 9PF, United Kingdom. For subscription questions, complaints, account help, or privacy requests, contact sanjey@theinterviewstation.com. The Privacy Notice explains how the service uses your information.',
     ],
   },
   {
@@ -20,8 +20,8 @@ const SECTIONS: readonly LegalSection[] = [
   {
     title: 'Cancel your subscription',
     paragraphs: [
-      'From Practice plans, select Manage subscription to open the Stripe billing portal. Cancel before the next billing date to stop renewal, or before the trial ends to avoid the first monthly charge. The portal shows when your access ends. If you cannot use the portal, email interviewstation.admin@gmail.com for help.',
-      'If you have a statutory right to cancel within 14 days of entering into the contract, you can exercise it by emailing interviewstation.admin@gmail.com. You can write “I cancel my Interview Station subscription” and include your name, account email, and the date you subscribed. Cancelling future renewals in the portal does not affect your statutory rights.',
+      'From Practice plans, select Manage subscription to open the Stripe billing portal. Cancel before the next billing date to stop renewal, or before the trial ends to avoid the first monthly charge. The portal shows when your access ends. If you cannot use the portal, email sanjey@theinterviewstation.com for help.',
+      'If you have a statutory right to cancel within 14 days of entering into the contract, you can exercise it by emailing sanjey@theinterviewstation.com. You can write “I cancel my Interview Station subscription” and include your name, account email, and the date you subscribed. Cancelling future renewals in the portal does not affect your statutory rights.',
       'Closing your Interview Station account is a separate action. Cancel your subscription through the portal or contact support before closing the account.',
     ],
   },
@@ -75,9 +75,9 @@ const SECTIONS: readonly LegalSection[] = [
 export default function TermsScreen() {
   return (
     <LegalDocument
-      code="TERMS / 02"
+      code="TERMS / 03"
       title="Terms of use"
-      effectiveDate="7 December 2026"
+      effectiveDate="12 December 2026"
       sections={SECTIONS}
     />
   );

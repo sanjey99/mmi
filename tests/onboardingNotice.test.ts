@@ -19,8 +19,13 @@ describe('candidate onboarding notice acknowledgement', () => {
 
   it('keeps the database notice snapshot aligned with every visible privacy section string', () => {
     const privacyScreen = readFileSync(resolve(process.cwd(), 'app/privacy.tsx'), 'utf8');
-    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261211002000_trial_retention_privacy_notice.sql'), 'utf8');
-    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-12.1');
+    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261212000000_support_contact_privacy_notice.sql'), 'utf8');
+    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-12.2');
+    const termsScreen = readFileSync(resolve(process.cwd(), 'app/terms.tsx'), 'utf8');
+    for (const document of [privacyScreen, termsScreen]) {
+      expect(document).toContain('sanjey@theinterviewstation.com');
+      expect(document).not.toContain('interviewstation.admin@gmail.com');
+    }
     expect(privacyScreen).toContain('Dharun Thambiayah');
     expect(privacyScreen).toContain('30 days');
     expect(privacyScreen).toContain('180 days from the date you claim the trial');

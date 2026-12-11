@@ -14,7 +14,7 @@ const SECTIONS: readonly LegalSection[] = [
   {
     title: 'Who runs Interview Station',
     paragraphs: [
-      'The Interview Station founding team runs the service and decides how practice data is used. Dharun Thambiayah sells Interview Station subscriptions. The seller’s business address is 221 Exeter Road, HA2 9PF, United Kingdom. Email interviewstation.admin@gmail.com for help, to request a copy of your data, or to close your account.',
+      'The Interview Station founding team runs the service and decides how practice data is used. Dharun Thambiayah sells Interview Station subscriptions. The seller’s business address is 221 Exeter Road, HA2 9PF, United Kingdom. Email sanjey@theinterviewstation.com for help, to request a copy of your data, or to close your account.',
       'The team has yet to confirm the legal identity of the data controller for the service.',
     ],
   },
@@ -53,7 +53,7 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'Browser storage and security',
     paragraphs: [
       'On the web, the authentication session is stored in browser session storage so it can survive a refresh in the same tab and is not intentionally kept as a long-lived local-storage login. Explicit sign-out removes the session.',
-      'We use authorization checks, row-level security, fixed server response shapes, rate limits, and server-owned scoring controls. No internet service is risk-free; report suspected unauthorized access to interviewstation.admin@gmail.com and avoid entering real patient data.',
+      'We use authorization checks, row-level security, fixed server response shapes, rate limits, and server-owned scoring controls. No internet service is risk-free; report suspected unauthorized access to sanjey@theinterviewstation.com and avoid entering real patient data.',
     ],
   },
   {
@@ -81,7 +81,7 @@ export default function PrivacyScreen() {
       code={`PRIVACY / ${PRIVACY_NOTICE_VERSION}`}
       title="Privacy notice"
       effectiveDate="12 December 2026"
-      reviewNotice="Updated to explain trial records, the subscription seller and email retention. You can reach the founding team at interviewstation.admin@gmail.com about your information."
+      reviewNotice="Updated the contact address for support and privacy requests. You can reach the founding team at sanjey@theinterviewstation.com about your information."
       sections={SECTIONS}
     />
   );
