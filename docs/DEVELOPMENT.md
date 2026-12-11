@@ -80,6 +80,16 @@ The separate [adversarial local proof guide](MMI-SUPABASE-ADVERSARIAL-LOCAL-PROO
 
 These checks create or modify fixtures and account roles. They must never target production, a shared backend, or real user records. Keep credentials and generated browser state, traces, reports, database exports, and answer content outside Git and public CI artifacts.
 
+### Cofounder workbook import
+
+The web app exposes **Profile → Workbook import** to administrators and accounts listed in `public.mmi_workbook_editors`. After applying the workbook migration, grant access once per cofounder by inserting their profile UUID as `user_id` in that table. This grants workbook access without granting administrator access.
+
+Use the existing `.xlsx` layout with the `stations`, `sub_questions`, and `marking_criteria` worksheets. Keep the same IDs when editing existing content. Preview compares the upload with the current station bank, shows workbook row issues, and classifies each station. Workbook editors share the saved drafts list and can review and publish a complete batch from that list. A conflict requires a fresh preview. The `panel_questions` worksheet belongs to the separate Panel Library.
+
+Use the optional `action` column on `stations` for `archive`. On `sub_questions`, use `replace` with the same question ID and slot to retire the previous prompt while preserving history. An ID with no saved version, rubric, or attempt can also be removed with `remove` and replaced by a new row in the same slot. Published stations require five questions with marking criteria.
+
+Run the database proof with `bash scripts/test-mmi-workbook-import-sql.sh`. The script uses a disposable, socket-only PostgreSQL instance. Set `PG_BIN` to the PostgreSQL binary directory when `pg_config --bindir` points elsewhere.
+
 ## Production builds
 
 `npm run build` writes the static web export to ignored `dist/`. Each build clears the Metro cache and checks the public settings embedded in the JavaScript referenced by the exported HTML before replacing the previous distribution. CI exports use `npm run build:test` and write only to `dist-test/`. Public settings require a fresh export after each change. Review configuration before deploying; frontend build success alone does not verify backend schema, provider credentials, email delivery, retention scheduling, or human release checks.
