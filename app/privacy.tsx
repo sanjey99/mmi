@@ -12,10 +12,10 @@ const SECTIONS: readonly LegalSection[] = [
     ],
   },
   {
-    title: 'Who operates this preview',
+    title: 'Who runs Interview Station',
     paragraphs: [
-      'The Interview Station founding team operates this interview-practice beta and decides how beta data is used. You can create an account through public registration or accept an invitation. The legal operating person or company has not yet been finalized in this draft. Contact interviewstation.admin@gmail.com for support, privacy questions, or requests about your information.',
-      'This notice describes the data flows in the public interview-practice service.',
+      'The Interview Station founding team runs the service and decides how practice data is used. Dharun Thambiayah sells Interview Station subscriptions. The seller’s business address is 221 Exeter Road, HA2 9PF, United Kingdom. Email interviewstation.admin@gmail.com for help, to request a copy of your data, or to close your account.',
+      'The team has yet to confirm the legal identity of the data controller for the service.',
     ],
   },
   {
@@ -43,8 +43,8 @@ const SECTIONS: readonly LegalSection[] = [
     title: 'Service providers and AI processing',
     paragraphs: [
       'Cloudflare serves the website. Its Turnstile security check helps protect account registration, sign-in, and password recovery. Supabase manages accounts and runs our database and server functions. The primary production database is hosted in Singapore.',
-      'If paid plans or trials are offered, Stripe handles checkout and subscription payments. The billing service links your account to Stripe customer, checkout and subscription identifiers, plan, status and access dates. Trial checks store coded identifiers derived from email and card information to prevent repeat claims. Contact support about billing records when you request an export or close an account.',
-      'Resend delivers account invitations, confirmation messages, and password-reset emails for the main application. Resend processes the recipient email address, message content, account-action link, and delivery metadata. If you email our Gmail support address, Google and the team members with access to the mailbox handle your message and any information you include. Do not send passwords, sign-in links, or real patient details to support.',
+      'Stripe handles subscription checkout and payments, including the three-day trial. Our billing service records your Stripe customer, checkout and subscription identifiers, your plan, its status and when access ends. To check for repeat trials, we use coded versions of your email address and the card fingerprint supplied by Stripe. Our trial-claim record also contains your account ID, the checkout attempt ID and when you claimed the trial.',
+      'Resend sends account invitations, confirmations, password resets and waitlist offers. It processes your email address, message content, any account-action link and delivery information. If you also opt in to Interview Station news, we add your address to the mailing list. You can withdraw that choice. If you email our Gmail support address, Google and the team members with access to the mailbox handle your message and any information you include. Do not send passwords, sign-in links, or real patient details to support.',
       'For AI feedback, our server sends the interview prompt, marking criteria, and your submitted answer to OpenAI. If you use browser speech recognition, your browser or its speech provider may also process your voice. You can type your answer instead. The administrator-only model comparison uses the same Supabase project and practice history as the main app.',
       'Providers may process information in countries outside your own. The database location applies to our primary database. Other services, including AI scoring and email delivery, may process information elsewhere. You can contact the founding team about transfers and safeguards.',
     ],
@@ -61,7 +61,8 @@ const SECTIONS: readonly LegalSection[] = [
     paragraphs: [
       'The runtime-error counters are retained for seven full UTC days plus the current day, up to eight days while the daily cleanup is healthy. Aggregate activity and cost views use existing account and practice records; we do not add advertising trackers or session replay.',
       'Daily feedback-use records and first-admission response IDs and timestamps are kept for seven full UTC days plus the current day, up to eight days while the daily cleanup is healthy. They enforce fair-use limits and protect the shared service from excess spending. They do not add answer text or make your records public.',
-      'If you contact support, the founding team aims to delete its Gmail copy within 30 days after closing the request. Resend delivery logs and provider backups follow separate schedules. The team has not confirmed the account-specific expiry periods. Expiry of an account-action link does not remove delivered mail from your inbox.',
+      'We keep the coded email and card identifiers used to prevent repeat trials for 180 days from the date you claim the trial. This period also applies if you close your account or continue as a paid subscriber. The identifiers become eligible for deletion at that point and are removed in the next daily cleanup. If you start checkout without claiming a trial, any remaining coded email on that checkout becomes eligible for deletion 180 days after checkout started. Stripe payment and invoice records are handled separately.',
+      'When you contact support, we aim to remove our Gmail copy within 30 days of closing the request. Gmail keeps messages moved to Trash for up to another 30 days unless they are permanently deleted sooner. On our current Resend Free plan, Resend retains sent emails and delivery logs for 30 days and says its backups persist for seven days. Your copy of an email stays in your mailbox until you or your email provider remove it.',
       'Structured practice outcomes, bounded supporting answer excerpts, and scoring justifications form your practice history and are kept for the lifetime of your account. When you ask us to close your account, we verify the request and delete this history with your account. Our application and database delete the full MMI transcript immediately after successful scoring and within 24 hours when unresolved; raw MMI audio is never stored by us. Supporting excerpts remain with your feedback and may include a complete short answer. External speech and AI providers may retain or process data under their own terms.',
       'Ask the founding team to access, correct, export, restrict, object to use of, or delete information associated with your account. The available rights depend on the applicable law and legal basis. You may also raise a concern with the relevant data-protection authority; UK participants can contact the Information Commissioner’s Office.',
     ],
@@ -79,8 +80,8 @@ export default function PrivacyScreen() {
     <LegalDocument
       code={`PRIVACY / ${PRIVACY_NOTICE_VERSION}`}
       title="Privacy notice"
-      effectiveDate="5 December 2026"
-      reviewNotice="Updated to identify the AI scoring provider and database location. For support and privacy requests, email interviewstation.admin@gmail.com. Controller identity, legal bases, transfer safeguards, account-specific provider retention, and children's data protection assessment await confirmation."
+      effectiveDate="12 December 2026"
+      reviewNotice="Updated to explain trial records, the subscription seller and email retention. You can reach the founding team at interviewstation.admin@gmail.com about your information."
       sections={SECTIONS}
     />
   );

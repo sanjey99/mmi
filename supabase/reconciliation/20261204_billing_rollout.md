@@ -38,6 +38,14 @@ The `mmi-waitlist-dispatch` function is deployed to staging with its scoped toke
 
 The browser test with synthetic billing confirmed that a full checkout offers the waitlist with marketing consent off by default. A live staging test on 5 December 2026 verified that the scoped dispatcher added `delivered@resend.dev` to **Interview Station staging waitlist** after opt-in and removed it after withdrawal. The dispatcher returned `synced` for both updates. Supabase confirmed withdrawn consent, zero pending contact jobs, and a `no_contact` response from the empty queue.
 
+## Trial-identifier retention
+
+The approved billing retention boundary is 180 days from a trial claim. The `mmi-purge-billing-trial-claims` job runs daily at 03:17 GMT (03:17 UTC) and deletes every claim with `claimed_at <= run_time - 180 days`, including claims attached to active subscriptions. It also clears the matching checkout email digest. A digest-free `trial_authorized_at` timestamp on the checkout preserves restricted webhook replay after the claim is gone; it is not an email or card identifier. Before that boundary, repeated trial authorization still requires the matching card digest.
+
+The same job clears checkout email digests for all checkouts created at or before the 180-day boundary, including non-trial, rejected and abandoned records. It first expires stale, unclaimed **trial** checkouts; non-trial checkout state is left unchanged, and an already authorized trial remains available for its provider replay path. The billing schema keeps no raw card number, email address or IP in these tables.
+
+After applying `20261211001000_mmi_billing_trial_claim_retention.sql` in staging, verify the active cron row, the singleton health row in `mmi_billing_trial_claim_retention_job_health`, and that the health heartbeat advances after an isolated synthetic replay/cleanup rehearsal. Only the migration owner and pg_cron may invoke cleanup; API roles must have neither execute access nor table access. `node scripts/test-launch-capacity-local.mjs` includes the disposable local proof for the exact cutoff, old checkout copies, matching-card handling and digest-free replay.
+
 ## Verify in staging
 
 1. Test the `/plans` route against the existing Stripe sandbox. Confirm the staged build points to the staging Supabase project before enabling `EXPO_PUBLIC_BILLING_ENABLED`. The staging-only Wrangler configuration serves `dist` with SPA routing. Run `wrangler deploy --config wrangler.staging.jsonc --dry-run` against a verified staging build before deployment. Keep the existing Cloudflare Access policy on the staging hostname.

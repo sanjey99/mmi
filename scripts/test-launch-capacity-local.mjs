@@ -46,6 +46,13 @@ async function main() {
   ]) {
     if (!established.stdout.includes(phrase)) throw new Error(`Established capacity proof did not report: ${phrase}`);
   }
+  const trialRetention = await run('bash', [seatProof, '--trial-retention'], {
+    cwd: root,
+    env: { PATH: process.env.PATH, LC_ALL: 'C', PG_BIN: pgBin },
+  });
+  if (!trialRetention.stdout.includes('Billing trial claim retention local SQL proof passed.')) {
+    throw new Error('Billing trial-claim retention proof did not complete.');
+  }
 
   const cluster = await mkdtemp(resolve(tmpdir(), 'mmi-launch-capacity-'));
   const dataDirectory = resolve(cluster, 'data');
