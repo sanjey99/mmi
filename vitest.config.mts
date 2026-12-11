@@ -59,6 +59,8 @@ export default defineConfig({
       'tests/adminMmiValidation.test.ts',
       'tests/adminMmiDraftIds.test.ts',
       'tests/adminMmiApi.test.ts',
+      'tests/workbookImport.test.ts',
+      'tests/workbookImportClient.test.ts',
       'tests/adminMmiUiContract.test.ts',
       'tests/cofounderFeedback.test.ts',
       'tests/cofounderFeedbackPolicy.test.ts',
