@@ -10,7 +10,7 @@ Each station combines a 60-second scenario brief with five two-minute responses.
 
 ## Features
 
-- Timed stations with all-published and target-university practice pools.
+- Timed stations with all-university, target-university, and category practice pools.
 - Speech input with typing fallback, transcript checkpoints, and practice restoration.
 - Five-level criterion scoring, weighted results, supporting excerpts, and saved feedback.
 - Clear submission, scoring, retry, and expiry states.

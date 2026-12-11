@@ -266,8 +266,8 @@ async function installSupabaseMocks(page: Page) {
     if (url.pathname === '/rest/v1/app_config') {
       return json({ key: 'normalized_mmi_station_enabled', value: 'false' });
     }
-    if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options') {
-      return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155 });
+    if (url.pathname === '/rest/v1/rpc/get_candidate_mmi_practice_options_v2') {
+      return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 115, allCount: 155, categories: [{ id: 'oxbridge', count: 30 }, { id: 'ethics', count: 91 }] });
     }
     if (url.pathname === '/rest/v1/rpc/get_candidate_onboarding_notice_status') {
       return json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION });
@@ -731,7 +731,7 @@ test('practice presents distinct Oxford and all-repository 11-minute station poo
   await expect(page.getByText('Oxford practice', { exact: true })).toBeVisible();
   await expect(page.getByText('115 complete 11-minute stations', { exact: true })).toBeVisible();
   await expect(page.getByText('155 complete 11-minute stations', { exact: true })).toBeVisible();
-  await expect(page.getByText('Ethics', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Practice category' })).toBeEnabled();
   await page.getByRole('button', { name: 'Practise' }).first().click();
   await expect(page).toHaveURL(/\/practice\/mmi-station\?scope=target$/);
   await expect(page.getByText('Check your setup', { exact: true })).toBeVisible();
@@ -750,6 +750,33 @@ test('practice presents distinct Oxford and all-repository 11-minute station poo
     { p_scope: 'target' },
     { p_scope: 'all' },
   ]);
+});
+
+test('category practice selects and starts a category station on a narrow screen', async ({ page }) => {
+  const controller = await installCandidateMmiController(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/practice');
+
+  await expect(page.getByText('Category Practice', { exact: true })).toBeVisible();
+  const category = page.getByRole('combobox', { name: 'Practice category' });
+  const practise = page.getByRole('button', { name: 'Practise', exact: true }).nth(2);
+  await expect(practise).toBeDisabled();
+  await expect(category.locator('option')).toHaveText(['Select category', 'Ethics', 'Oxbridge']);
+  await category.selectOption('oxbridge');
+  await expect(page.getByText('30 complete 11-minute stations', { exact: true })).toBeVisible();
+  await expect(practise).toBeEnabled();
+  const selectBox = await category.boundingBox();
+  const buttonBox = await practise.boundingBox();
+  expect(selectBox).not.toBeNull();
+  expect(buttonBox).not.toBeNull();
+  expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(buttonBox!.x);
+  expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(375);
+
+  await practise.click();
+  await expect(page).toHaveURL(/scope=category%3Aoxbridge$/);
+  await page.getByText('Start station', { exact: true }).click();
+  await expect(page.getByText('Synthetic candidate scenario.', { exact: true })).toBeVisible();
+  await expect.poll(() => controller.startRequests()).toEqual([{ p_scope: 'category:oxbridge' }]);
 });
 
 test('MMI station follows only the current trusted prompt across timer expiry and re-entry', async ({ page }) => {

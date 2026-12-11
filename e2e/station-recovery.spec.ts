@@ -57,7 +57,7 @@ async function installMocks(page: Page, respond?: (path: string, body: Record<st
     if (path.endsWith('/get_candidate_onboarding_notice_status')) return json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION });
     if (path.endsWith('/get_candidate_mmi_activity_summary')) return json(activity);
     if (path.endsWith('/get_candidate_mmi_scoring_allowance')) return json(scoringAllowanceFixture());
-    if (path.endsWith('/get_candidate_mmi_practice_options')) return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5 });
+    if (path.endsWith('/get_candidate_mmi_practice_options_v2')) return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5, categories: [] });
     if (path.endsWith('/list_candidate_mmi_history')) return json([historyItem()]);
     if (path.endsWith('/get_candidate_mmi_station_result')) return json(result());
     if (path.endsWith('/get_candidate_mmi_station_session')) return json({ sessionId, stationId: 'ADMIN_recovery-fixture', serverNow: now, phase: 'scenario', phaseStartedAt: now, phaseEndsAt: '2026-10-30T12:01:00.000Z', scenarioText: 'Synthetic restored station brief.' });
@@ -66,7 +66,7 @@ async function installMocks(page: Page, respond?: (path: string, body: Record<st
   return { requests, assertIsolated: () => expect(external).toEqual([]) };
 }
 
-for (const query of ['sessionId=not-a-uuid', 'resultOnly=true', 'sessionId=not-a-uuid&resultOnly=true', 'sessionId=', `sessionId=${sessionId}&resultOnly=unknown`, `sessionId=${sessionId}&resultOnly=true&resultOnly=true`]) {
+for (const query of ['scope=category%3A', 'scope=category%3AEthics', 'sessionId=not-a-uuid', 'resultOnly=true', 'sessionId=not-a-uuid&resultOnly=true', 'sessionId=', `sessionId=${sessionId}&resultOnly=unknown`, `sessionId=${sessionId}&resultOnly=true&resultOnly=true`]) {
   test(`invalid or incomplete station links have a safe escape: ${query}`, async ({ page }) => {
     const mock = await installMocks(page);
     await page.goto(`/practice/mmi-station?${query}`);
@@ -147,9 +147,9 @@ test('practice options show honest loading and recover through an explicit retry
   let retryReleased = false;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const mock = await installMocks(page, async path => {
-    if (!path.endsWith('/get_candidate_mmi_practice_options')) return undefined;
+    if (!path.endsWith('/get_candidate_mmi_practice_options_v2')) return undefined;
     if (!retryReleased) { await gate; return { data: { message: 'PRIVATE_OPTIONS_DIAGNOSTIC' }, status: 503 }; }
-    return { data: { targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5 } };
+    return { data: { targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5, categories: [] } };
   });
   await page.goto('/practice');
   await expect(page.getByText('Loading practice options…', { exact: true })).toBeVisible();
@@ -157,14 +157,17 @@ test('practice options show honest loading and recover through an explicit retry
   await expect(page.getByText('Add a university target in your profile to unlock this pool.', { exact: true })).toHaveCount(0);
   release();
   await expect(page.getByText('Practice options are unavailable right now. Please try again.', { exact: true })).toBeVisible();
-  const failedReads = mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options')).length;
+  const failedReads = mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options_v2')).length;
   expect(failedReads).toBeGreaterThan(0);
   retryReleased = true;
   await page.getByRole('button', { name: 'Retry practice options', exact: true }).click();
   await expect(page.getByText('3 complete 11-minute stations', { exact: true })).toBeVisible();
-  for (const button of await page.getByRole('button', { name: 'Practise', exact: true }).all()) await expect(button).toBeEnabled();
+  const practiceButtons = page.getByRole('button', { name: 'Practise', exact: true });
+  await expect(practiceButtons.nth(0)).toBeEnabled();
+  await expect(practiceButtons.nth(1)).toBeEnabled();
+  await expect(practiceButtons.nth(2)).toBeDisabled();
   expect(await page.locator('body').innerText()).not.toContain('PRIVATE_');
-  expect(mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options')).length).toBeGreaterThan(failedReads);
+  expect(mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options_v2')).length).toBeGreaterThan(failedReads);
   mock.assertIsolated();
 });
 
@@ -173,16 +176,16 @@ test('returning to practice ignores a previous-focus request and loads fresh poo
   let returnedToPractice = false;
   const previousFocusRequests: Request[] = [];
   page.on('request', request => {
-    if (!returnedToPractice && new URL(request.url()).pathname.endsWith('/get_candidate_mmi_practice_options')) previousFocusRequests.push(request);
+    if (!returnedToPractice && new URL(request.url()).pathname.endsWith('/get_candidate_mmi_practice_options_v2')) previousFocusRequests.push(request);
   });
   const gate = new Promise<void>(resolve => { release = resolve; });
   const mock = await installMocks(page, async path => {
-    if (!path.endsWith('/get_candidate_mmi_practice_options')) return undefined;
-    if (!returnedToPractice) { await gate; return { data: { targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5 } }; }
-    return { data: { targetUniversity: 'Cambridge', targetTag: 'cambridge', targetCount: 2, allCount: 5 } };
+    if (!path.endsWith('/get_candidate_mmi_practice_options_v2')) return undefined;
+    if (!returnedToPractice) { await gate; return { data: { targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 3, allCount: 5, categories: [] } }; }
+    return { data: { targetUniversity: 'Cambridge', targetTag: 'cambridge', targetCount: 2, allCount: 5, categories: [] } };
   });
   await page.goto('/practice');
-  await expect.poll(() => mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options')).length).toBeGreaterThan(0);
+  await expect.poll(() => mock.requests.filter(item => item.path.endsWith('/get_candidate_mmi_practice_options_v2')).length).toBeGreaterThan(0);
   await page.getByRole('tab', { name: '01 Orient', exact: true }).click();
   returnedToPractice = true;
   await page.getByRole('tab', { name: '02 Practise', exact: true }).click();
@@ -247,7 +250,7 @@ test('a different account cannot retain the previous account tab while its profi
     if (!switched) return undefined;
     if (path === '/auth/v1/user') return { data: nextUser };
     if (path === '/rest/v1/profiles') { await gate; return { data: nextProfile }; }
-    if (path.endsWith('/get_candidate_mmi_practice_options')) return { data: { targetUniversity: 'Cambridge', targetTag: 'cambridge', targetCount: 2, allCount: 5 } };
+    if (path.endsWith('/get_candidate_mmi_practice_options_v2')) return { data: { targetUniversity: 'Cambridge', targetTag: 'cambridge', targetCount: 2, allCount: 5, categories: [] } };
     return undefined;
   });
   await page.goto('/practice');

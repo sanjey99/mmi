@@ -21,6 +21,7 @@ import {
   type CandidateMmiStationResult,
 } from '../../src/features/candidateMmi/api';
 import { createCandidateMmiRunner } from '../../src/features/candidateMmi/runner';
+import { isPracticeScope } from '../../src/features/candidateMmi/types';
 import { getCandidateMmiFeedbackDisplayAssessment } from '../../src/features/candidateMmi/feedbackDisplay';
 import { createCandidateMmiScoringApi } from '../../src/features/candidateMmi/scoringApi';
 import { scoreCandidateMmiResponses } from '../../src/features/candidateMmi/scoringQueue';
@@ -216,9 +217,11 @@ function FeedbackCard({ item, scoringInProgress = false, retryAvailable = false 
 export default function CandidateMmiStationScreen() {
   const { sessionId: routeSessionId, scope: routeScope, resultOnly: routeResultOnly } = useLocalSearchParams<{ sessionId?: string; scope?: string; resultOnly?: string }>();
   const sessionId = typeof routeSessionId === 'string' ? routeSessionId : '';
-  const scope = routeScope === 'target' ? 'target' : 'all';
+  const validScope = isPracticeScope(routeScope);
+  const scope = validScope ? routeScope : 'all';
   const resultOnly = routeResultOnly === 'true';
   const invalidRouteLink = (routeSessionId !== undefined && !UUID_PATTERN.test(sessionId))
+    || (routeScope !== undefined && !validScope)
     || (routeResultOnly !== undefined && routeResultOnly !== 'true' && routeResultOnly !== 'false')
     || (resultOnly && !sessionId);
   const apiRef = useRef<CandidateApi | null>(null);

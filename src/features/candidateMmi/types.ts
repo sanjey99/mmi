@@ -1,6 +1,20 @@
 export type CandidateMmiPromptOrder = 1 | 2 | 3 | 4 | 5;
 
-export type CandidateMmiPracticeScope = 'target' | 'all';
+export type CandidateMmiPracticeScope = 'target' | 'all' | `category:${string}`;
+
+export function isMmiPracticeCategory(value: unknown): value is string {
+  return typeof value === 'string'
+    && value === value.trim()
+    && value === value.toLowerCase()
+    && Array.from(value).length >= 1
+    && Array.from(value).length <= 100
+    && !/[\u0000-\u001f\u007f-\u009f]/.test(value);
+}
+
+export function isPracticeScope(value: unknown): value is CandidateMmiPracticeScope {
+  return value === 'target' || value === 'all'
+    || (typeof value === 'string' && value.startsWith('category:') && isMmiPracticeCategory(value.slice(9)));
+}
 
 export type CandidateMmiPhaseProjection = Readonly<{
   kind: 'scenario' | 'response' | 'completed';

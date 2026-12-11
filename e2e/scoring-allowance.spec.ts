@@ -20,7 +20,7 @@ async function installMocks(page: Page, options: Readonly<{ signedOut?: boolean;
     if (path === '/auth/v1/user') return json(user);
     if (path === '/rest/v1/profiles') return json(profile);
     if (path === '/rest/v1/rpc/get_candidate_onboarding_notice_status') return json({ acknowledgementRequired: false, noticeVersion: PRIVACY_NOTICE_VERSION });
-    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1 });
+    if (path === '/rest/v1/rpc/get_candidate_mmi_practice_options_v2') return json({ targetUniversity: 'Oxford', targetTag: 'oxford', targetCount: 1, allCount: 1, categories: [] });
     if (path === '/rest/v1/rpc/get_candidate_mmi_scoring_allowance') {
       allowanceRequests.push(route.request().postDataJSON());
       const response = options.respond ? await options.respond(allowanceRequests.length) : { data: scoringAllowanceFixture() };
@@ -40,7 +40,9 @@ test('practice explains the full-station allowance and local reset before starti
   await expect(page.getByText(/Daily allowance resets at .* in your local time \(00:00 UTC\)\./)).toBeVisible();
   await expect(page.getByText('This is your remaining daily allowance. Retries also use it, and shared availability is checked again when feedback is requested.', { exact: true })).toBeVisible();
   expect(mock.allowanceRequests).toEqual([{}]);
-  for (const button of await page.getByRole('button', { name: 'Practise', exact: true }).all()) await expect(button).toBeEnabled();
+  const practiceButtons = page.getByRole('button', { name: 'Practise', exact: true });
+  await expect(practiceButtons.nth(0)).toBeEnabled();
+  await expect(practiceButtons.nth(1)).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('mmi-practice-allowance-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: testInfo.outputPath('mmi-practice-allowance-mobile.png'), fullPage: true });
@@ -56,7 +58,9 @@ for (const state of [
   const mock = await installMocks(page, { respond: async () => ({ data: state.value }) });
   await page.goto('/practice');
   await expect(page.getByRole('heading', { name: state.title, exact: true })).toBeVisible();
-  for (const button of await page.getByRole('button', { name: 'Practise', exact: true }).all()) await expect(button).toBeEnabled();
+  const practiceButtons = page.getByRole('button', { name: 'Practise', exact: true });
+  await expect(practiceButtons.nth(0)).toBeEnabled();
+  await expect(practiceButtons.nth(1)).toBeEnabled();
   if (state.value.attemptsRemaining === 4) await expect(page.getByText(/up to 4 more answers today/)).toBeVisible();
   mock.assertIsolated();
 });
@@ -68,7 +72,9 @@ test('a counter failure is polite, private, retryable, and never blocks practice
   await page.goto('/practice');
   await expect(page.getByRole('heading', { name: 'AI feedback allowance could not be checked', exact: true })).toBeVisible();
   await expect(page.getByText(/Check again before starting if you need feedback for the whole station/)).toBeVisible();
-  for (const button of await page.getByRole('button', { name: 'Practise', exact: true }).all()) await expect(button).toBeEnabled();
+  const practiceButtons = page.getByRole('button', { name: 'Practise', exact: true });
+  await expect(practiceButtons.nth(0)).toBeEnabled();
+  await expect(practiceButtons.nth(1)).toBeEnabled();
   expect(await page.locator('body').innerText()).not.toContain('PRIVATE_');
   await page.getByRole('button', { name: 'Check allowance again', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Up to 2 complete stations of AI feedback left today', exact: true })).toBeVisible();
