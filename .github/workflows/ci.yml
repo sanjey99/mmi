@@ -61,6 +61,11 @@ jobs:
           # ubuntu-24.04 includes PostgreSQL 16. Do not start its system service.
           PG_BIN: /usr/lib/postgresql/16/bin
 
+      - name: Verify workbook import permissions, preview and publishing
+        run: bash scripts/test-mmi-workbook-import-sql.sh
+        env:
+          PG_BIN: /usr/lib/postgresql/16/bin
+
       - name: Verify public scoring allowances in a private PostgreSQL cluster
         run: node scripts/test-public-scoring-sql.mjs
         env:

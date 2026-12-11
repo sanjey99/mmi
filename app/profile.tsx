@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput,
@@ -7,6 +7,7 @@ import { Redirect, router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../src/stores/authStore';
 import { createCandidateMmiActivitySummaryApi } from '../src/features/candidateMmi/activitySummary';
+import { createWorkbookImportApi } from '../src/features/workbookImport/client';
 import { useAccountFocusedResource } from '../src/features/candidateMmi/useAccountFocusedResource';
 import { supabase } from '../src/lib/supabase';
 import { Card } from '../src/components/ui/Card';
@@ -27,6 +28,7 @@ export default function ProfileScreen() {
   const { profile, session, loading, updateProfile, signOut } = useAuthStore();
   const accountId = !loading && session && profile?.id === session.user.id ? session.user.id : null;
   const activityApi = useMemo(() => createCandidateMmiActivitySummaryApi(supabase), []);
+  const workbookImportApi = useMemo(() => createWorkbookImportApi(supabase), []);
   const activity = useAccountFocusedResource(accountId, activityApi.getSummary);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(profile?.full_name ?? '');
@@ -34,7 +36,22 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [canImportWorkbook, setCanImportWorkbook] = useState(false);
   const [notice, setNotice] = useState<{ title: string; message: string; tone: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!session) {
+      setCanImportWorkbook(false);
+      return () => { active = false; };
+    }
+    void workbookImportApi.hasAccess().then((allowed) => {
+      if (active) setCanImportWorkbook(allowed);
+    }).catch(() => {
+      if (active) setCanImportWorkbook(false);
+    });
+    return () => { active = false; };
+  }, [session, workbookImportApi]);
 
   const toggleEditing = () => {
     if (saving) return;
@@ -185,6 +202,19 @@ export default function ProfileScreen() {
             loading={saving}
             style={{ marginTop: 20 }}
           />
+        )}
+
+        {canImportWorkbook && (
+          <>
+            <Text style={styles.sectionLabel}>CONTENT</Text>
+            <TouchableOpacity onPress={() => router.push('/content-import' as never)} activeOpacity={0.8} accessibilityRole="button">
+              <Card style={styles.adminRow} elevated>
+                <Text style={styles.adminIcon} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">XL</Text>
+                <Text style={styles.adminLabel}>Workbook Import</Text>
+                <Text style={styles.chevron} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">›</Text>
+              </Card>
+            </TouchableOpacity>
+          </>
         )}
 
         {/* Admin panel link */}
