@@ -533,6 +533,25 @@ test.beforeEach(async ({ page }) => {
   await installSupabaseMocks(page);
 });
 
+test('an editor can enter workbook import from Profile and a direct visit rechecks access', async ({ page }) => {
+  let allowed = true;
+  await page.route('https://e2e.supabase.co/rest/v1/rpc/get_mmi_workbook_access', route =>
+    route.fulfill({ json: allowed }));
+  await page.route('https://e2e.supabase.co/rest/v1/rpc/list_mmi_workbook_batches', route =>
+    route.fulfill({ json: [] }));
+
+  await page.goto('/profile');
+  await page.getByRole('button', { name: /Workbook Import/i }).click();
+  await expect(page).toHaveURL(/\/content-import$/);
+  const choose = page.getByRole('button', { name: 'Choose .xlsx workbook' });
+  await expect(choose).toBeVisible();
+
+  allowed = false;
+  await page.reload();
+  await expect(page.getByText('Content access required', { exact: true })).toBeVisible();
+  await expect(choose).toHaveCount(0);
+});
+
 test('orientation keeps the next-station plate above its heading', async ({ page }) => {
   await page.goto('/');
 

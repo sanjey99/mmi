@@ -108,6 +108,8 @@ export default defineConfig({
         'src/features/mmi/rubricPerformance.ts',
         'src/features/candidateMmi/scoringQueue.ts',
         'src/features/adminMmi/api.ts',
+        'src/features/workbookImport/client.ts',
+        'src/features/workbookImport/workbook.ts',
         'src/features/adminMmi/validation.ts',
         'supabase/functions/score-candidate-mmi-response/handler.ts',
         'supabase/functions/score-candidate-mmi-response/rates.ts',
