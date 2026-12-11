@@ -57,7 +57,7 @@ function makeFixture({ failScore = false, failProvisioning = false, model = mode
     }
     if (path.endsWith('/complete_candidate_onboarding')) {
       assert.deepEqual(body, {
-        p_university_target: 'other', p_entry_year: 2027, p_privacy_notice_version: '2026-12-05.1',
+        p_university_target: 'other', p_entry_year: 2027, p_privacy_notice_version: '2026-12-12.1',
       });
       onboarded.add(token);
       return Response.json({ acknowledged: true });

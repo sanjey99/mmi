@@ -3,7 +3,7 @@ const accountCount = 50;
 const scoringAccountCount = 10;
 const adminBatchSize = 5;
 const model = 'gpt-6-luna';
-const privacyNoticeVersion = '2026-12-05.1';
+const privacyNoticeVersion = '2026-12-12.1';
 const rates = {
   ai_input_rate_per_million: 0.10,
   ai_cached_input_rate_per_million: 0.01,

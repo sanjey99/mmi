@@ -33,6 +33,11 @@ sql() {
 sql -c "ALTER DATABASE $database SET app.mmi_billing_seat_proof = 'local_only'"
 
 fixture=(--file="$repo_root/tests/sql/billing_seat_capacity.local.sql")
+if [[ ${1:-} == --trial-retention ]]; then
+  sql --file="$repo_root/tests/sql/billing_trial_claim_retention.local.sql"
+  echo 'Billing trial claim retention local SQL proof passed.'
+  exit
+fi
 if [[ ${1:-} == --baseline ]]; then
   sql "${fixture[@]}"
   exit

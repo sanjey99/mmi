@@ -19,8 +19,14 @@ describe('candidate onboarding notice acknowledgement', () => {
 
   it('keeps the database notice snapshot aligned with every visible privacy section string', () => {
     const privacyScreen = readFileSync(resolve(process.cwd(), 'app/privacy.tsx'), 'utf8');
-    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261205000000_public_scoring_provider_notice.sql'), 'utf8');
-    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-05.1');
+    const migration = readFileSync(resolve(process.cwd(), 'supabase/migrations/20261211002000_trial_retention_privacy_notice.sql'), 'utf8');
+    expect(PRIVACY_NOTICE_VERSION).toBe('2026-12-12.1');
+    expect(privacyScreen).toContain('Dharun Thambiayah');
+    expect(privacyScreen).toContain('30 days');
+    expect(privacyScreen).toContain('180 days from the date you claim the trial');
+    expect(privacyScreen).toContain('next daily cleanup');
+    expect(privacyScreen).toContain('180 days after checkout started');
+    expect(privacyScreen).toContain('seven days');
     expect(privacyScreen).toContain('OpenAI');
     expect(privacyScreen).toContain('Singapore');
     const sections = privacyScreen.slice(privacyScreen.indexOf('const SECTIONS:'), privacyScreen.indexOf('export default'));
