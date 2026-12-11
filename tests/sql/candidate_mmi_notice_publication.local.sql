@@ -22,8 +22,8 @@ DO $$ BEGIN
     WHERE NOT n.is_active AND n.notice_text=s.notice_text AND n.published_at=s.published_at);
 END; $$;
 CREATE TEMP TABLE retention_notice AS SELECT * FROM public.mmi_privacy_notices WHERE is_active;
-\ir ../../supabase/migrations/20261212000000_support_contact_privacy_notice.sql
-\ir ../../supabase/migrations/20261212000000_support_contact_privacy_notice.sql
+\ir ../../supabase/migrations/20261212001000_support_contact_privacy_notice.sql
+\ir ../../supabase/migrations/20261212001000_support_contact_privacy_notice.sql
 DO $$ BEGIN
   ASSERT (SELECT count(*) = 1 FROM public.mmi_privacy_notices WHERE is_active);
   ASSERT EXISTS (SELECT 1 FROM public.mmi_privacy_notices WHERE is_active AND version='2026-12-12.2'
