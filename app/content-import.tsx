@@ -53,7 +53,8 @@ export default function ContentImportScreen() {
   const [excludedConflicts, setExcludedConflicts] = useState(0);
   const [panelCount, setPanelCount] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [publishing, setPublishing] = useState<string | null>(null);
+  const [busyBatch, setBusyBatch] = useState<string | null>(null);
+  const [blockedDraft, setBlockedDraft] = useState<{ id: string; entries: readonly WorkbookImportPreviewEntry[] } | null>(null);
   const [confirming, setConfirming] = useState<WorkbookImportBatch | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -103,7 +104,19 @@ export default function ContentImportScreen() {
       const nextPreview = await api.preview(parsed.stations);
       setPreview(nextPreview);
       const blockers = parsed.issues.filter((issue) => issue.severity === 'error').length;
-      setNotice({ title: 'Workbook previewed', message: `${nextPreview.length} valid stations matched against the current question bank.${blockers ? ` ${blockers} row blockers were excluded.` : ''}`, tone: blockers ? 'warning' : 'success' });
+      const conflictCount = nextPreview.filter((entry) => entry.change === 'conflict').length;
+      const summaryText = conflictCount
+        ? 'Correct the listed conflicts and upload the workbook again.'
+        : 'The stations were checked against the current question bank.';
+      setNotice({
+        title: conflictCount ? 'Workbook needs corrections' : 'Workbook previewed',
+        message: [
+          summaryText,
+          conflictCount && conflictCount < nextPreview.length ? 'You can also exclude those stations and preview the rest.' : '',
+          blockers ? `Workbook rows with errors were excluded (${blockers}).` : '',
+        ].filter(Boolean).join(' '),
+        tone: conflictCount || blockers ? 'warning' : 'success',
+      });
     } catch {
       setNotice({ title: 'Workbook not previewed', message: 'The file could not be read. Check that it is the supplied .xlsx workbook and is within the upload size limit.', tone: 'error' });
     } finally { setLoading(false); }
@@ -141,9 +154,29 @@ export default function ContentImportScreen() {
       setNotice({ title: 'Remaining stations not re-previewed', message: 'No draft was saved. Check your connection and retry.', tone: 'error' });
     } finally { setLoading(false); }
   };
+  const reviewDraft = async (batch: WorkbookImportBatch) => {
+    if (busyBatch) return;
+    setBusyBatch(batch.id); setConfirming(null); setNotice(null);
+    try {
+      const entries = await api.previewBatch(batch.id);
+      if (entries.some((entry) => entry.change === 'conflict')) {
+        setBlockedDraft({ id: batch.id, entries });
+        setNotice({ title: 'Draft needs corrections', message: 'Review the conflicts listed in the saved batch, then correct the workbook and upload it again.', tone: 'warning' });
+        return;
+      }
+      setBlockedDraft(null);
+      setConfirming(batch);
+    } catch (error) {
+      const stale = error instanceof WorkbookImportApiError && error.kind === 'conflict';
+      if (stale) setBlockedDraft(null);
+      setNotice({ title: stale ? 'Draft needs a new preview' : 'Draft could not be checked', message: stale
+        ? 'The question bank changed after this draft was saved. Upload the workbook again to review the changes.'
+        : 'The draft could not be checked. Reload the batches and try again.', tone: stale ? 'warning' : 'error' });
+    } finally { setBusyBatch(null); }
+  };
   const publish = async (batch: WorkbookImportBatch) => {
-    if (publishing) return;
-    setPublishing(batch.id); setConfirming(null); setNotice(null);
+    if (busyBatch) return;
+    setBusyBatch(batch.id); setConfirming(null); setNotice(null);
     try {
       const saved = await api.publish(batch.id);
       setBatches((current) => current.map((item) => item.id === saved.id ? saved : item));
@@ -153,7 +186,7 @@ export default function ContentImportScreen() {
         ? 'Content changed after the preview. Upload and preview the workbook again before publishing.'
         : 'The batch could not be published. Check your connection and retry.';
       setNotice({ title: 'Batch not published', message, tone: 'error' });
-    } finally { setPublishing(null); }
+    } finally { setBusyBatch(null); }
   };
 
   return <SafeAreaView style={styles.safe}>
@@ -167,15 +200,25 @@ export default function ContentImportScreen() {
       {preview.length ? <><View style={styles.section}><Text style={styles.sectionTitle}>Current storage comparison</Text>{summary(preview).map(([change, count]) => <Text key={change} style={styles.summary}>{change}. {count}</Text>)}{excludedConflicts ? <Text style={styles.summary}>Excluded after review. {excludedConflicts}</Text> : null}</View>
         {preview.filter((entry) => showUnchanged || entry.change !== 'unchanged').map((entry) => <View key={entry.stationId} style={styles.entry}><Text style={styles.entryTitle}>{entry.stationId} · {entry.change}</Text>{entry.details.map((detail) => <Text key={detail} style={styles.detail}>{detail}</Text>)}</View>)}
         {preview.some((entry) => entry.change === 'unchanged') ? <Button label={showUnchanged ? 'Hide unchanged stations' : 'Show unchanged stations'} small variant="secondary" onPress={() => setShowUnchanged((current) => !current)} /> : null}
-        {preview.some((entry) => entry.change === 'conflict') ? <Button label="Exclude conflicting stations and re-preview" small variant="secondary" onPress={() => void excludeConflictingStations()} loading={loading} /> : null}
+        {preview.some((entry) => entry.change === 'conflict') && preview.some((entry) => entry.change !== 'conflict') ? <Button label="Exclude conflicting stations and re-preview" small variant="secondary" onPress={() => void excludeConflictingStations()} loading={loading} /> : null}
         <TextInput value={label} onChangeText={setLabel} editable={!loading} style={styles.input} placeholder="Batch name" placeholderTextColor={colors.neutral[500]} accessibilityLabel="Batch name" />
         <Button label={savedCurrentPreview ? 'Draft saved for this preview' : 'Save batch as draft'} onPress={() => void saveDraft()} loading={loading} disabled={!label.trim() || savedCurrentPreview || preview.some((entry) => entry.change === 'conflict') || preview.every((entry) => entry.change === 'unchanged')} />
       </> : null}
       <View style={styles.section}><Text style={styles.sectionTitle}>Saved batch drafts</Text><Button label="Reload batches" small variant="secondary" onPress={() => void reloadBatches().catch(() => setNotice({ title: 'Batches not reloaded', message: 'Try again shortly.', tone: 'error' }))} />
-        {batches.map((batch) => <View key={batch.id} style={styles.entry}><Text style={styles.entryTitle}>{batch.label}</Text><Text style={styles.detail}>{batch.status} · {batch.entries.filter((entry) => entry.change !== 'unchanged').length} changes · {batch.createdAt.slice(0, 10)}</Text>{batch.entries.filter((entry) => entry.change !== 'unchanged').map((entry) => <Text key={entry.stationId} style={styles.detail}>{entry.stationId} · {entry.change}. {entry.details.join(' ')}</Text>)}{batch.status === 'draft' ? <Button label="Publish whole batch" small onPress={() => setConfirming(batch)} disabled={publishing !== null} /> : null}</View>)}
+        {batches.map((batch) => {
+          const blocked = batch.status === 'draft' && blockedDraft?.id === batch.id;
+          const entries = blocked ? blockedDraft.entries : batch.entries;
+          const changes = entries.filter((entry) => entry.change !== 'unchanged');
+          return <View key={batch.id} style={styles.entry}>
+            <Text style={styles.entryTitle}>{batch.label}</Text>
+            <Text style={styles.detail}>{batch.status} · {changes.length} {blocked ? 'stations to review' : 'changes'} · {batch.createdAt.slice(0, 10)}</Text>
+            {changes.map((entry) => <Text key={entry.stationId} style={entry.change === 'conflict' ? styles.issue : styles.detail}>{entry.stationId} · {entry.change}. {entry.details.join(' ')}</Text>)}
+            {batch.status === 'draft' ? <Button label={blocked ? 'Recheck draft' : 'Publish whole batch'} small onPress={() => void reviewDraft(batch)} disabled={busyBatch !== null} /> : null}
+          </View>;
+        })}
       </View>
-      <View style={styles.section}><Text style={styles.sectionTitle}>Workbook actions</Text><Text style={styles.detail}>Set a station row’s status to archived to remove that station from future practice. Use replace on a sub-question with the same station and question ID to revise a question while preserving its history.</Text>{panelCount ? <Text style={styles.detail}>{panelCount} panel rows were found. They belong in the Panel Library and are not included in this station batch.</Text> : null}</View>
-      {confirming ? <ConfirmAction title="Publish this complete batch?" message={`This publishes ${confirming.entries.filter((entry) => entry.change !== 'unchanged').length} station changes. Explicit archive rows stop those stations appearing in future practice.`} confirmLabel="Publish batch" busy={publishing === confirming.id} onConfirm={() => void publish(confirming)} onCancel={() => setConfirming(null)} /> : null}
+      <View style={styles.section}><Text style={styles.sectionTitle}>Workbook actions</Text><Text style={styles.detail}>Use action=archive on the station row to remove that station from future practice. Use replace on a sub-question with the same station and question ID to revise a question while preserving its history.</Text>{panelCount ? <Text style={styles.detail}>{panelCount} panel rows were found. They belong in the Panel Library and are not included in this station batch.</Text> : null}</View>
+      {confirming ? <ConfirmAction title="Publish this complete batch?" message={`This publishes ${confirming.entries.filter((entry) => entry.change !== 'unchanged').length} station changes. Explicit archive rows stop those stations appearing in future practice.`} confirmLabel="Publish batch" busy={busyBatch === confirming.id} onConfirm={() => void publish(confirming)} onCancel={() => setConfirming(null)} /> : null}
     </ScrollView>
   </SafeAreaView>;
 }

@@ -43,18 +43,21 @@ describe('workbook import client', () => {
     });
   });
 
-  it('lists saved batches and publishes a selected draft', async () => {
+  it('lists saved batches, rechecks the selected draft and publishes it', async () => {
     const published = { ...result, status: 'published' };
     const client = rpcClient([
       { data: [result], error: null },
+      { data: result.entries, error: null },
       { data: published, error: null },
     ]);
     const api = createWorkbookImportApi(client);
 
     await expect(api.listBatches()).resolves.toEqual([result]);
+    await expect(api.previewBatch(batchId)).resolves.toEqual(result.entries);
     await expect(api.publish(batchId)).resolves.toEqual(published);
     expect(client.rpc).toHaveBeenNthCalledWith(1, 'list_mmi_workbook_batches');
-    expect(client.rpc).toHaveBeenNthCalledWith(2, 'publish_mmi_workbook_batch', { p_batch_id: batchId });
+    expect(client.rpc).toHaveBeenNthCalledWith(2, 'preview_mmi_workbook_batch', { p_batch_id: batchId });
+    expect(client.rpc).toHaveBeenNthCalledWith(3, 'publish_mmi_workbook_batch', { p_batch_id: batchId });
   });
 
   it('rejects malformed server data and maps batch conflicts for the screen', async () => {

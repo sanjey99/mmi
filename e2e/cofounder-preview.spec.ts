@@ -2,6 +2,7 @@ import { PRIVACY_NOTICE_VERSION } from '../src/features/onboarding/noticeAcknowl
 import { expect, test, type Page, type Request } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { scoringAllowanceFixture } from '../tests/fixtures/scoringAllowance';
+import { workbook } from '../tests/fixtures/mmiWorkbook';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const questionId = '22222222-2222-4222-8222-222222222222';
@@ -545,11 +546,74 @@ test('an editor can enter workbook import from Profile and a direct visit rechec
   await expect(page).toHaveURL(/\/content-import$/);
   const choose = page.getByRole('button', { name: 'Choose .xlsx workbook' });
   await expect(choose).toBeVisible();
+  await expect(page.getByText(/action=archive/)).toBeVisible();
 
   allowed = false;
   await page.reload();
   await expect(page.getByText('Content access required', { exact: true })).toBeVisible();
   await expect(choose).toHaveCount(0);
+});
+
+test('workbook preview identifies a blocked station before the editor saves a draft', async ({ page }) => {
+  const imageUrl = 'invalid-image';
+  const detail = 'Use an HTTPS image URL.';
+  await page.route('**/rpc/get_mmi_workbook_access', route => route.fulfill({ json: true }));
+  await page.route('**/rpc/list_mmi_workbook_batches', route => route.fulfill({ json: [] }));
+  await page.route('**/rpc/preview_mmi_workbook', route => {
+    const [change] = route.request().postDataJSON().p_changes;
+    expect(change.station.imageUrl).toBe(imageUrl);
+    return route.fulfill({ json: [{ stationId: change.station.stationId, change: 'conflict', version: 1, details: [detail] }] });
+  });
+
+  await page.goto('/content-import');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose .xlsx workbook' }).click();
+  await (await chooser).setFiles({
+    name: 'station-update.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(workbook({ imageUrl })),
+  });
+
+  await expect(page.getByText('Workbook needs corrections', { exact: true })).toBeVisible();
+  await expect(page.getByText('MMI_001 · conflict', { exact: true })).toBeVisible();
+  await expect(page.getByText(detail, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save batch as draft' })).toBeDisabled();
+});
+
+test('a saved workbook draft is checked again before publish confirmation', async ({ page }) => {
+  const entries = [{ stationId: 'MMI_001', change: 'new', version: null, details: ['Create station'] }];
+  const batch = { id: questionId, label: 'Saved workbook', createdAt: now, status: 'draft', entries };
+  const conflicts = [{ ...entries[0], change: 'conflict', details: ['University tags must be unique.'] }];
+  let current: typeof entries | 'stale' = conflicts;
+  let publishes = 0;
+  await page.route('**/rpc/get_mmi_workbook_access', route => route.fulfill({ json: true }));
+  await page.route('**/rpc/list_mmi_workbook_batches', route => route.fulfill({ json: [batch] }));
+  await page.route('**/rpc/preview_mmi_workbook_batch', route => {
+    expect(route.request().postDataJSON()).toEqual({ p_batch_id: batch.id });
+    if (current === 'stale') return route.fulfill({ status: 409, json: { code: '40001', message: 'workbook_preview_changed' } });
+    return route.fulfill({ json: current });
+  });
+  await page.route('**/rpc/publish_mmi_workbook_batch', route => {
+    publishes += 1;
+    return route.fulfill({ json: { ...batch, status: 'published' } });
+  });
+
+  await page.goto('/content-import');
+  await page.getByRole('button', { name: 'Publish whole batch' }).click();
+  await expect(page.getByText(/MMI_001.*University tags must be unique/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish batch', exact: true })).toHaveCount(0);
+  expect(publishes).toBe(0);
+
+  current = 'stale';
+  await page.getByRole('button', { name: 'Recheck draft' }).click();
+  await expect(page.getByText('Draft needs a new preview', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish batch', exact: true })).toHaveCount(0);
+
+  current = entries;
+  await page.getByRole('button', { name: 'Publish whole batch' }).click();
+  await page.getByRole('button', { name: 'Publish batch', exact: true }).click();
+  await expect(page.getByText('Batch published', { exact: true })).toBeVisible();
+  expect(publishes).toBe(1);
 });
 
 test('orientation keeps the next-station plate above its heading', async ({ page }) => {

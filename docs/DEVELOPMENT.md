@@ -86,7 +86,9 @@ The web app exposes **Profile → Workbook import** to administrators and accoun
 
 Use the existing `.xlsx` layout with the `stations`, `sub_questions`, and `marking_criteria` worksheets. Keep the same IDs when editing existing content. Preview compares the upload with the current station bank, shows workbook row issues, and classifies each station. Workbook editors share the saved drafts list and can review and publish a complete batch from that list. A conflict requires a fresh preview. The `panel_questions` worksheet belongs to the separate Panel Library.
 
-Use the optional `action` column on `stations` for `archive`. On `sub_questions`, use `replace` with the same question ID and slot to retire the previous prompt while preserving history. An ID with no saved version, rubric, or attempt can also be removed with `remove` and replaced by a new row in the same slot. Published stations require five questions with marking criteria.
+Set `action=archive` on the `stations` row to remove a station from future practice. On `sub_questions`, use `replace` with the same question ID and slot to retire the previous prompt while preserving history. An ID with no saved version, rubric, or attempt can also be removed with `remove` and replaced by a new row in the same slot. Published stations require five questions with marking criteria.
+
+Preview reports invalid image URLs, university tags and model answers against the affected station. Correct and re-upload the workbook, or exclude conflicting stations and preview the remaining batch. Opening a saved draft for publication checks it again before the editor confirms.
 
 Run the database proof with `bash scripts/test-mmi-workbook-import-sql.sh`. The script uses a disposable, socket-only PostgreSQL instance. Set `PG_BIN` to the PostgreSQL binary directory when `pg_config --bindir` points elsewhere.
 

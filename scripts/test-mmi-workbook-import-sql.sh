@@ -52,6 +52,7 @@ awk '
 ' supabase/migrations/20260910003000_mmi_admin_operations.sql | "${query[@]}"
 sed -n '9,23p' supabase/migrations/20260910004000_mmi_admin_workspace_hardening.sql | "${query[@]}"
 
-migration=supabase/migrations/20261212000000_mmi_workbook_import.sql
-if [[ -f "$migration" ]]; then "${query[@]}" -f "$migration"; fi
+for migration in supabase/migrations/*_mmi_workbook_*.sql; do
+  if [[ -f "$migration" ]]; then "${query[@]}" -f "$migration"; fi
+done
 "${query[@]}" -f tests/sql/mmi_workbook_import.local.sql

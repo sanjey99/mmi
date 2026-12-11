@@ -143,6 +143,9 @@ export function createWorkbookImportApi(client: AdminMmiRpcClient) {
       if (!Array.isArray(value) || value.length > 100) invalidResponse();
       return Object.freeze(value.map(parseBatch));
     }),
+    previewBatch: (batchId: string) => UUID_PATTERN.test(batchId)
+      ? request('preview_mmi_workbook_batch', { p_batch_id: batchId }, parseEntries)
+      : Promise.reject(new WorkbookImportApiError('invalid_request')),
     publish: (batchId: string) => UUID_PATTERN.test(batchId)
       ? request('publish_mmi_workbook_batch', { p_batch_id: batchId }, parseBatch)
       : Promise.reject(new WorkbookImportApiError('invalid_request')),
